@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data
+uploads/
+jobs/
+renders/
+out/
+build/
+dist/
+
+# Test files
+test-project.zip
+test-render/
+
+# Backup files
+*.backup
+*.bak
+
+# Logs
+*.log
+npm-debug.log*
+
+# System files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,13 @@
+dist
+out
+node_modules
+npm-debug.log
+.git
+.gitignore
+.env
+.env.*
+uploads
+jobs
+renders
+*.mp4
+*.zip

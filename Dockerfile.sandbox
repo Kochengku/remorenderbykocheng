@@ -1,0 +1,44 @@
+FROM node:22-bookworm
+
+RUN apt-get update && apt-get install -y \
+    ca-certificates \
+    libnss3 \
+    libdbus-1-3 \
+    libatk1.0-0 \
+    libgbm-dev \
+    libasound2 \
+    libxrandr2 \
+    libxkbcommon-dev \
+    libxfixes3 \
+    libxcomposite1 \
+    libxdamage1 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libgtk-3-0 \
+    libpango-1.0-0 \
+    libxshmfence1 \
+    fonts-liberation \
+    python3 \
+    make \
+    g++ \
+    && rm -rf /var/lib/apt/lists/*
+
+
+RUN npm install -g @remotion/cli@4.0.547
+
+
+ENV HOME=/home/node
+
+WORKDIR /workspace
+
+RUN printf '{"private":true}\n' > package.json
+
+RUN mkdir -p /home/node/.remotion && chown -R node:node /home/node /workspace
+
+USER node
+
+RUN remotion browser ensure
+
+ENV NODE_ENV=production
+
+CMD ["bash"]
