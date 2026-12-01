@@ -1,0 +1,20 @@
+name: Recover Expired Render Jobs
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Recover expired jobs
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          WORKER_CALLBACK_SECRET: ${{ secrets.WORKER_CALLBACK_SECRET }}
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${WORKER_CALLBACK_SECRET}" \
+            "${API_URL%/}/internal/worker/recover"
