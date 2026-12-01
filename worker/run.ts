@@ -207,6 +207,8 @@ async function main() {
 
     await fsp.chmod(projectDir, 0o755);
 
+    await chownTree(projectDir);
+
     await update("installing", 10, "Membangun Docker sandbox...");
 
     await run("docker", [
@@ -242,8 +244,6 @@ async function main() {
       "-lc",
       "set -e; if [ -f package-lock.json ]; then npm ci --include=dev --no-audit --no-fund; else npm install --include=dev --no-audit --no-fund; fi; ./node_modules/.bin/remotion browser ensure",
     ]);
-
-    await chownTree(projectDir);
 
     await update("in-progress", 20, "Memulai render Remotion...");
 
