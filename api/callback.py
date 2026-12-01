@@ -300,39 +300,35 @@ def worker_download_url(
 
 
 @router.post("/internal/worker/recover")
-def recover_expired_jobs(
+async def recover_expired_jobs(
     authorization: str | None = Header(default=None),
     db: Session = Depends(get_db),
 ):
     expected = os.environ.get("WORKER_CALLBACK_SECRET", "")
-
     if not expected or not authorization:
         raise HTTPException(401, "Unauthorized")
-
     supplied = authorization.removeprefix("Bearer ")
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(401, "Unauthorized")
 
     now = datetime.now(timezone.utc)
-
     jobs = db.query(RenderJob).filter(
         RenderJob.status.in_(["extracting", "installing", "in-progress"]),
         RenderJob.lease_expires_at <= now,
     ).with_for_update(skip_locked=True).all()
 
-    recovered = 0
+    pending = []
     failed = 0
 
     for job in jobs:
         job.lease_token = None
         job.lease_expires_at = None
         job.error = "Worker lease kedaluwarsa."
-
         if job.attempt < job.max_attempts:
             job.status = "queued"
             job.progress = 0
             job.message = "Job dikembalikan ke antrean."
-            recovered += 1
+            pending.append((str(job.id), job.zip_key, job.composition_id))
         else:
             job.status = "failed"
             job.message = "Percobaan render habis."
@@ -340,4 +336,22 @@ def recover_expired_jobs(
 
     db.commit()
 
-    return {"ok": True, "recovered": recovered, "failed": failed}
+    dispatched = 0
+    dispatch_errors = 0
+    for job_id, zip_key, composition_id in pending:
+        try:
+            await dispatch_render(job_id, zip_key, composition_id)
+            dispatched += 1
+        except Exception as exc:
+            dispatch_errors += 1
+            job = db.query(RenderJob).filter(RenderJob.id == uuid.UUID(job_id)).first()
+            if job:
+                job.error = f"Dispatch recovery gagal: {str(exc)[:500]}"
+                db.commit()
+
+    return {
+        "ok": True,
+        "dispatched": dispatched,
+        "dispatch_errors": dispatch_errors,
+        "failed": failed,
+    }
