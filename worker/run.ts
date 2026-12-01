@@ -331,6 +331,24 @@ async function main() {
     console.log("JOB COMPLETED:", JOB_ID);
   } finally {
     stopHeartbeat();
+
+    try {
+      await run("docker", [
+        "run",
+        "--rm",
+        "--user=1000:1000",
+        "--network=none",
+        "-v",
+        `${projectDir}:/workspace`,
+        IMAGE,
+        "bash",
+        "-lc",
+        "rm -rf /workspace/node_modules",
+      ]);
+    } catch (cleanupError) {
+      console.error("Pembersihan node_modules gagal:", cleanupError);
+    }
+
     await fsp.rm(workDir, { recursive: true, force: true });
   }
 }
