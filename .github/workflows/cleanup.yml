@@ -1,0 +1,20 @@
+name: Cleanup Render Files After 24 Hours
+
+on:
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete expired render files
+        env:
+          API_URL: ${{ secrets.API_URL }}
+          WORKER_CALLBACK_SECRET: ${{ secrets.WORKER_CALLBACK_SECRET }}
+        run: |
+          curl --fail --silent --show-error \
+            --request POST \
+            --header "Authorization: Bearer ${WORKER_CALLBACK_SECRET}" \
+            "${API_URL%/}/internal/worker/cleanup"

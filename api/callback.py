@@ -355,3 +355,49 @@ async def recover_expired_jobs(
         "dispatch_errors": dispatch_errors,
         "failed": failed,
     }
+
+
+@router.post("/internal/worker/cleanup")
+def cleanup_completed_files(
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+):
+    from storage import delete_file
+
+    expected = os.environ.get("WORKER_CALLBACK_SECRET", "")
+    if not expected or not authorization:
+        raise HTTPException(401, "Unauthorized")
+
+    supplied = authorization.removeprefix("Bearer ")
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(401, "Unauthorized")
+
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    jobs = db.query(RenderJob).filter(
+        RenderJob.status == "completed",
+        RenderJob.completed_at <= cutoff,
+    ).all()
+
+    deleted = 0
+    errors = 0
+
+    for job in jobs:
+        for field in ("zip_key", "video_key"):
+            object_key = getattr(job, field)
+            if not object_key:
+                continue
+            try:
+                delete_file(object_key)
+                setattr(job, field, "" if field == "zip_key" else None)
+                deleted += 1
+            except Exception:
+                errors += 1
+
+    db.commit()
+
+    return {
+        "ok": True,
+        "eligible_jobs": len(jobs),
+        "deleted_files": deleted,
+        "errors": errors,
+    }
