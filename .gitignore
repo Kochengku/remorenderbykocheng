@@ -35,3 +35,5 @@ Thumbs.db
 __pycache__/
 *.py[cod]
 .venv/
+
+HEROKU_MULTIWEB.zip
