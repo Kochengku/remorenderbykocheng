@@ -15,7 +15,7 @@ const COMPOSITION_ID = process.env.COMPOSITION_ID || "";
 
 const IMAGE = "remorender-sandbox:latest";
 
-async function chownTree(target: string): Promise<void> {
+async function makeWritableTree(target: string): Promise<void> {
   const entries = await fsp.readdir(target, { withFileTypes: true });
 
   for (const entry of entries) {
@@ -26,13 +26,15 @@ async function chownTree(target: string): Promise<void> {
     }
 
     if (entry.isDirectory()) {
-      await chownTree(fullPath);
+      await makeWritableTree(fullPath);
+      await fsp.chmod(fullPath, 0o777);
+    } else {
+      const stat = await fsp.stat(fullPath);
+      await fsp.chmod(fullPath, (stat.mode & 0o111) | 0o666);
     }
-
-    await fsp.chown(fullPath, 1000, 1000);
   }
 
-  await fsp.chown(target, 1000, 1000);
+  await fsp.chmod(target, 0o777);
 }
 
 if (!API_URL || !CALLBACK_SECRET || !JOB_ID) {
@@ -207,7 +209,7 @@ async function main() {
 
     await fsp.chmod(projectDir, 0o755);
 
-    await chownTree(projectDir);
+    await makeWritableTree(projectDir);
 
     await update("installing", 10, "Membangun Docker sandbox...");
 
