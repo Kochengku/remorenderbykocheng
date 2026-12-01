@@ -1,0 +1,47 @@
+name: RemoRender Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Render job UUID"
+        required: true
+        type: string
+      zip_key:
+        description: "R2 project ZIP key"
+        required: true
+        type: string
+      composition_id:
+        description: "Remotion composition ID"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    name: Render Remotion Project
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install worker dependencies
+        run: npm ci
+
+      - name: Run render worker
+        env:
+          API_URL: ${{ vars.API_URL }}
+          WORKER_CALLBACK_SECRET: ${{ secrets.WORKER_CALLBACK_SECRET }}
+          JOB_ID: ${{ inputs.job_id }}
+          COMPOSITION_ID: ${{ inputs.composition_id }}
+        run: npx tsx worker/run.ts

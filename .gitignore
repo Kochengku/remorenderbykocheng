@@ -29,3 +29,9 @@ npm-debug.log*
 # System files
 .DS_Store
 Thumbs.db
+.venv-api/
+
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
