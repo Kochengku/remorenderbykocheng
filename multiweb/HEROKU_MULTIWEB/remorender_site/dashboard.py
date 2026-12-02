@@ -5,7 +5,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from .extensions import db
 from .models import User, RenderJob, JobLog
-from .services import upload_zip, dispatch_github, queue_position, audit
+from .services import create_api_render, refresh_render_job, queue_position, audit
 
 dashboard_bp=Blueprint("dashboard",__name__)
 def day_key(): return datetime.now(ZoneInfo(os.getenv("TIMEZONE","Asia/Jakarta"))).date().isoformat()
@@ -23,44 +23,90 @@ def index():
 @dashboard_bp.route("/renders",methods=["POST"])
 @login_required
 def create_render():
-    if current_user.must_change_password: abort(403)
-    f=request.files.get("project"); composition_id=request.form.get("compositionId","Main")
+    if current_user.must_change_password:
+        abort(403)
+
+    f = request.files.get("project")
+    composition_id = request.form.get("compositionId", "Main")
+
     if not f or not f.filename.lower().endswith(".zip"):
-        flash("Upload file ZIP project Remotion.","danger"); return redirect(url_for("dashboard.index"))
-    today=day_key()
-    used=RenderJob.query.filter_by(user_id=current_user.id,quota_day=today,quota_charged=True).count()
-    if used>=current_user.daily_quota+current_user.bonus_quota:
-        flash("Kuota render harian sudah habis.","warning"); return redirect(url_for("dashboard.index"))
-    job_id=str(uuid.uuid4()); zip_key=f"projects/{current_user.id}/{job_id}.zip"; now=datetime.now(timezone.utc)
-    job=RenderJob(job_id=job_id,user_id=current_user.id,user_email=current_user.email,zip_key=zip_key,
-        composition_id=composition_id,status="queued",progress=0,quota_day=today,quota_charged=True,
-        retry_count=0,expires_at=now+timedelta(hours=24))
-    job.logs.append(JobLog(message="Job diterima dan masuk antrean."))
-    db.session.add(job); db.session.commit()
+        flash("Upload file ZIP project Remotion.", "danger")
+        return redirect(url_for("dashboard.index"))
+
+    today = day_key()
+    used = RenderJob.query.filter_by(
+        user_id=current_user.id,
+        quota_day=today,
+        quota_charged=True,
+    ).count()
+
+    if used >= current_user.daily_quota + current_user.bonus_quota:
+        flash("Kuota render harian sudah habis.", "warning")
+        return redirect(url_for("dashboard.index"))
+
     try:
-        upload_zip(f,zip_key); dispatch_github(job_id,zip_key,composition_id)
-        job.status="dispatching"; job.updated_at=datetime.now(timezone.utc); db.session.commit()
-        flash("Render berhasil dikirim ke worker.","success")
+        # API membuat UUID, menyimpan job, dan menjalankan antrean worker.
+        result = create_api_render(f, composition_id)
+        job_id = result["jobId"]
+        now = datetime.now(timezone.utc)
+
+        job = RenderJob(
+            job_id=job_id,
+            user_id=current_user.id,
+            user_email=current_user.email,
+            zip_key=f"jobs/{job_id}/project.zip",
+            composition_id=composition_id,
+            status=result.get("status", "queued"),
+            progress=0,
+            quota_day=today,
+            quota_charged=True,
+            retry_count=0,
+            expires_at=now + timedelta(hours=24),
+        )
+        job.logs.append(
+            JobLog(message="Job berhasil didaftarkan ke antrean API render.")
+        )
+        db.session.add(job)
+        db.session.commit()
+
+        refresh_render_job(job)
+        audit(current_user.email, "render.create", job_id)
+
+        flash("Render berhasil masuk ke antrean.", "success")
+        return redirect(url_for("dashboard.job_detail", job_id=job_id))
+
     except Exception as e:
         db.session.rollback()
-        job=RenderJob.query.filter_by(job_id=job_id).first()
-        if job: job.status="failed"; job.error=str(e)[:500]; job.quota_charged=False; job.updated_at=datetime.now(timezone.utc); db.session.commit()
-        flash(f"Render gagal dikirim: {e}","danger")
-    audit(current_user.email,"render.create",job_id)
-    return redirect(url_for("dashboard.job_detail",job_id=job_id))
+        flash(f"Render gagal dikirim: {str(e)[:300]}", "danger")
+        return redirect(url_for("dashboard.index"))
 
 @dashboard_bp.route("/renders/<job_id>")
 @login_required
 def job_detail(job_id):
     job=RenderJob.query.filter_by(job_id=job_id).first()
     if not job or (job.user_id!=current_user.id and not current_user.is_admin): abort(404)
+    refresh_render_job(job)
     return render_template("job.html",job=job,queue=queue_position(job_id))
 
 @dashboard_bp.route("/api/renders/<job_id>")
 @login_required
 def job_status(job_id):
-    job=RenderJob.query.filter_by(job_id=job_id).first()
-    if not job or (job.user_id!=current_user.id and not current_user.is_admin): abort(404)
-    logs=[{"at":x.created_at.isoformat(),"message":x.message} for x in job.logs[-50:]]
-    return jsonify({"job_id":job_id,"status":job.status,"progress":job.progress,
-        "logs":logs,"video_url":job.video_url,"error":job.error})
+    job = RenderJob.query.filter_by(job_id=job_id).first()
+    if not job or (job.user_id != current_user.id and not current_user.is_admin):
+        abort(404)
+
+    refresh_render_job(job)
+
+    logs = [
+        {"at": x.created_at.isoformat(), "message": x.message}
+        for x in job.logs[-50:]
+    ]
+
+    return jsonify({
+        "job_id": job_id,
+        "status": job.status,
+        "progress": job.progress,
+        "logs": logs,
+        "video_url": job.video_url,
+        "error": job.error,
+    })

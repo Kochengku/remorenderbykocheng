@@ -44,3 +44,90 @@ def queue_position(job_id):
 def audit(actor, action, target=None, detail=None):
     db.session.add(AuditLog(actor=actor, action=action, target=target, detail=detail))
     db.session.commit()
+
+
+# RemoRender API integration
+def api_base_url():
+    return (
+        os.getenv("RENDER_API_URL")
+        or "https://render.kocheng.biz.id"
+    ).rstrip("/")
+
+
+def create_api_render(file_storage, composition_id):
+    file_storage.stream.seek(0)
+    response = requests.post(
+        f"{api_base_url()}/api/renders",
+        files={
+            "project": (
+                file_storage.filename,
+                file_storage.stream,
+                file_storage.mimetype or "application/zip",
+            )
+        },
+        data={"compositionId": composition_id},
+        timeout=300,
+    )
+
+    if response.status_code != 202:
+        raise RuntimeError(
+            f"API render gagal: HTTP {response.status_code} "
+            f"{response.text[:400]}"
+        )
+
+    data = response.json()
+    if not data.get("jobId"):
+        raise RuntimeError("API tidak mengembalikan jobId.")
+
+    return data
+
+
+def get_api_render(job_id):
+    response = requests.get(
+        f"{api_base_url()}/api/renders/{job_id}",
+        timeout=20,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def refresh_render_job(job):
+    try:
+        data = get_api_render(job.job_id)
+        job.status = data.get("status", job.status)
+        job.progress = int(data.get("progress") or 0)
+        job.error = data.get("error")
+        job.video_url = (
+            api_base_url() + data["videoUrl"]
+            if data.get("videoUrl", "").startswith("/")
+            else data.get("videoUrl")
+        )
+
+        message = data.get("message")
+        if message and (
+            not job.logs or job.logs[-1].message != message
+        ):
+            add_log(job, message)
+
+        job.updated_at = datetime.now(timezone.utc)
+        db.session.commit()
+        return data
+    except Exception:
+        db.session.rollback()
+        return None
+
+
+def queue_position(job_id):
+    try:
+        data = get_api_render(job_id)
+        return {
+            "position": data.get("queuePosition"),
+            "active": data.get("activeRenders", 0),
+            "limit": data.get("maxConcurrentRenders", 5),
+        }
+    except Exception:
+        return {
+            "position": None,
+            "active": 0,
+            "limit": 5,
+        }
