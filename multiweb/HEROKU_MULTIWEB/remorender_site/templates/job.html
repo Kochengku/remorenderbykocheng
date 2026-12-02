@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block content %}<div class="page-head"><div><div class="eyebrow">RENDER JOB</div><h1>{{ job.job_id }}</h1><p class="muted">Dibuat {{ job.created_at.strftime('%d %B %Y %H:%M UTC') }}</p></div><span class="status {{ job.status }}">{{ job.status }}</span></div>
+<section class="panel"><div class="section-title"><h2>Progress</h2><strong id="progress">{{ job.get('progress',0) }}%</strong></div><div class="progress"><span id="bar" style="width:{{ job.get('progress',0) }}%"></span></div><p class="muted">Posisi antrean: {{ queue.position if queue else '—' }} · Worker aktif: {{ queue.active if queue else '—' }}/5</p>
+<div id="logs" class="logs">{% for l in job.get('logs',[]) %}<p><time>{{ l.at.strftime('%H:%M:%S') }}</time> {{ l.message }}</p>{% endfor %}</div>
+{% if job.get('video_url') %}<a class="primary inline" href="{{ job.video_url }}" target="_blank" rel="noopener">Open rendered video ↗</a>{% endif %}
+{% if job.get('error') %}<p class="flash danger">{{ job.error }}</p>{% endif %}</section>
+<script>
+const id={{ job.job_id|tojson }};
+async function refresh(){try{const r=await fetch('/api/renders/'+id);if(!r.ok)return;const d=await r.json();document.getElementById('progress').textContent=d.progress+'%';document.getElementById('bar').style.width=d.progress+'%';document.title=d.status+' · RemoRender';const box=document.getElementById('logs');box.innerHTML='';for(const l of d.logs||[]){const p=document.createElement('p'),t=document.createElement('time');t.textContent=new Date(l.at).toLocaleTimeString();p.append(t,document.createTextNode(' '+l.message));box.append(p);}if(d.video_url||['completed','failed'].includes(d.status)){location.reload();return;}}catch(e){}}
+setInterval(refresh,2500);
+</script>{% endblock %}

@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% block title %}{{ 'Daftar' if mode=='register' else 'Login' }} · RemoRender{% endblock %}
+{% block content %}<div class="auth-wrap"><div class="auth-card"><div class="eyebrow">RENDER WORKSPACE</div><h1>{{ 'Buat akun' if mode=='register' else 'Selamat datang kembali' }}</h1><p class="muted">Kelola project Remotion dan render video dalam satu tempat.</p>
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{% if mode=='register' %}<label>Nama</label><input name="name" required maxlength="80" placeholder="Nama kamu">{% endif %}
+<label>Email</label><input type="email" name="email" required autocomplete="username" placeholder="nama@email.com">
+<label>Password</label><input type="password" name="password" required minlength="{{ 10 if mode=='register' else 1 }}" autocomplete="{{ 'new-password' if mode=='register' else 'current-password' }}">
+<button class="primary full">{{ 'Create account' if mode=='register' else 'Sign in' }}</button></form>
+<p class="muted center">{% if mode=='register' %}Sudah punya akun? <a href="/login">Login</a>{% else %}Belum punya akun? <a href="/register">Daftar</a>{% endif %}</p></div></div>{% endblock %}

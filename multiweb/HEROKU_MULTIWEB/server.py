@@ -25,6 +25,12 @@ class HostDispatcher:
     def __call__(self, environ, start_response):
         host = environ.get("HTTP_HOST", "").split(":")[0].lower()
 
+        # Dashboard RemoRender: dimuat hanya ketika domainnya diakses
+        if host == "remorender.kocheng.biz.id":
+            from remorender_site.app import app as remorender
+            with remorender.app_context():
+                return remorender(environ, start_response)
+
         for domain, flask_app in DOMAIN_MAP.items():
             if domain == host:
                 with flask_app.app_context():
