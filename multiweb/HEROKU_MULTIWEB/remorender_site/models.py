@@ -34,7 +34,7 @@ class RenderJob(db.Model):
     user_id = db.Column(db.Integer, db.ForeignKey("remorender_users.id"), nullable=False, index=True)
     user_email = db.Column(db.String(255), nullable=False)
     zip_key = db.Column(db.String(500), nullable=False)
-    composition_id = db.Column(db.String(255), nullable=False, default="Main")
+    composition_id = db.Column(db.String(255), nullable=False, default="")
     status = db.Column(db.String(30), nullable=False, default="queued", index=True)
     progress = db.Column(db.Integer, nullable=False, default=0)
     error = db.Column(db.Text)

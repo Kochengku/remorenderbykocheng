@@ -59,12 +59,16 @@ console.log(
 const requestedId = process.env.COMPOSITION_ID;
 
 const composition = requestedId
-  ? compositions.find((item) => item.id === requestedId)
+  ? (compositions.find((item) => item.id === requestedId) || compositions[0])
   : compositions[0];
 
 if (!composition) {
-  throw new Error(
-    `Composition tidak ditemukan: ${requestedId}`
+  throw new Error("Tidak ditemukan composition Remotion.");
+}
+
+if (requestedId && composition.id !== requestedId) {
+  console.warn(
+    `Composition "${requestedId}" tidak ditemukan. Otomatis memakai "${composition.id}".`
   );
 }
 

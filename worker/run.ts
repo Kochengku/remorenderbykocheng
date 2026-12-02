@@ -280,18 +280,27 @@ async function main() {
     let progressQueue = Promise.resolve();
 
     await run("docker", renderArgs, (line) => {
-      const match = line.match(/Render:\s*(\d+)%/);
+      const bundling = line.match(/Bundling:\s*(\d+)%/);
+      const rendering = line.match(/Render:\s*(\d+)%/);
 
-      if (match) {
-        const renderProgress = Number(match[1]);
-        const progress = 20 + Math.round(renderProgress * 0.7);
+      let progress = lastProgress;
+      let message = "";
 
-        if (progress > lastProgress) {
-          lastProgress = progress;
-          progressQueue = progressQueue.then(() =>
-            update("in-progress", progress, `Rendering: ${renderProgress}%`)
-          );
-        }
+      if (bundling) {
+        const value = Number(bundling[1]);
+        progress = 20 + Math.round(value * 0.15);
+        message = `Menyiapkan composition: ${value}%`;
+      } else if (rendering) {
+        const value = Number(rendering[1]);
+        progress = 35 + Math.round(value * 0.55);
+        message = `Rendering: ${value}%`;
+      }
+
+      if (message && progress > lastProgress) {
+        lastProgress = progress;
+        progressQueue = progressQueue.then(() =>
+          update("in-progress", progress, message)
+        );
       }
     });
 

@@ -156,7 +156,16 @@ async def worker_update(
     if data.status == "failed":
         failure = (data.error or data.message or "Render gagal.")[:2000]
 
-        if job.attempt < job.max_attempts:
+        permanent_error = any(
+            marker in failure.lower()
+            for marker in (
+                "composition tidak ditemukan",
+                "entry point remotion tidak ditemukan",
+                "tidak ditemukan composition remotion",
+            )
+        )
+
+        if job.attempt < job.max_attempts and not permanent_error:
             job.status = "queued"
             job.progress = 0
             job.message = f"Render gagal; menunggu antrean percobaan {job.attempt + 1}."
@@ -340,6 +349,7 @@ async def recover_expired_jobs(
             recovered += 1
         else:
             job.status = "failed"
+            job.progress = 0
             job.message = "Percobaan render habis."
             failed += 1
 
@@ -349,12 +359,33 @@ async def recover_expired_jobs(
     ).with_for_update(skip_locked=True).all()
 
     for job in stuck_dispatches:
-        job.status = "queued"
         job.started_at = None
         job.progress = 0
-        job.message = "Dispatch terlalu lama. Job dikembalikan ke antrean."
         job.error = "Dispatch reservation expired."
-        recovered += 1
+        job.attempt += 1
+
+        if job.attempt < job.max_attempts:
+            job.status = "queued"
+            job.message = "Dispatch gagal. Job dikembalikan ke antrean."
+            recovered += 1
+        else:
+            job.status = "failed"
+            job.message = "Percobaan dispatch habis."
+            failed += 1
+
+    exhausted_jobs = db.query(RenderJob).filter(
+        RenderJob.status == "queued",
+        RenderJob.attempt >= RenderJob.max_attempts,
+    ).with_for_update(skip_locked=True).all()
+
+    for job in exhausted_jobs:
+        job.status = "failed"
+        job.progress = 0
+        job.message = "Percobaan render habis."
+        job.error = job.error or "Seluruh percobaan render telah habis."
+        job.lease_token = None
+        job.lease_expires_at = None
+        failed += 1
 
     db.commit()
 

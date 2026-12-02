@@ -27,7 +27,7 @@ def create_render():
         abort(403)
 
     f = request.files.get("project")
-    composition_id = request.form.get("compositionId", "Main")
+    composition_id = (request.form.get("compositionId") or "").strip()
 
     if not f or not f.filename.lower().endswith(".zip"):
         flash("Upload file ZIP project Remotion.", "danger")

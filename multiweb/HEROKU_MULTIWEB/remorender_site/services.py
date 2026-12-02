@@ -97,11 +97,15 @@ def refresh_render_job(job):
         job.status = data.get("status", job.status)
         job.progress = int(data.get("progress") or 0)
         job.error = data.get("error")
+        video_url = data.get("videoUrl")
         job.video_url = (
-            api_base_url() + data["videoUrl"]
-            if data.get("videoUrl", "").startswith("/")
-            else data.get("videoUrl")
+            api_base_url() + video_url
+            if video_url and video_url.startswith("/")
+            else video_url
         )
+
+        if job.status == "failed":
+            job.quota_charged = False
 
         message = data.get("message")
         if message and (
