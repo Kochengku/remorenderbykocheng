@@ -18,6 +18,11 @@ class HostDispatcher:
         from werkzeug.wrappers import Response
 
         host = environ.get("HTTP_HOST", "").split(":")[0].lower()
+
+        if host == "remorender.kocheng.biz.id":
+            from remorender_site.app import app as dashboard
+            with dashboard.app_context():
+                return dashboard(environ, start_response)
         apps = {
             "control.kocheng.biz.id": web1,
             "kocheng.biz.id": web2,
