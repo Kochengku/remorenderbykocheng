@@ -8,7 +8,7 @@ from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from database import Base, engine, get_db
-from github_dispatch import dispatch_render
+from queue_manager import schedule_jobs, get_queue_info
 from models import RenderJob
 from storage import create_download_url, delete_file, upload_file
 
@@ -68,11 +68,10 @@ async def create_render(
         db.add(job)
         db.commit()
 
-        await dispatch_render(
-            str(job_id),
-            zip_key,
-            compositionId,
-        )
+        try:
+            await schedule_jobs(db)
+        except Exception:
+            db.rollback()
 
         return {
             "message": "Proyek masuk antrean render.",
@@ -114,9 +113,12 @@ def get_render(job_id: str, db: Session = Depends(get_db)):
     if not job:
         raise HTTPException(404, "Job render tidak ditemukan.")
 
+    queue = get_queue_info(db, job)
+
     return {
         "jobId": str(job.id),
         "status": job.status,
+        **queue,
         "progress": job.progress,
         "message": job.message,
         "videoUrl": f"/api/renders/{job.id}/video" if job.status == "completed" else None,

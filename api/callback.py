@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from database import get_db
 from models import RenderJob
-from github_dispatch import dispatch_render
+from queue_manager import schedule_jobs
 
 router = APIRouter()
 
@@ -43,7 +43,7 @@ def worker_claim(
         update(RenderJob)
         .where(
             RenderJob.id == parsed_id,
-            RenderJob.status == "queued",
+            RenderJob.status == "dispatching",
             RenderJob.attempt < RenderJob.max_attempts,
         )
         .values(
@@ -159,20 +159,19 @@ async def worker_update(
         if job.attempt < job.max_attempts:
             job.status = "queued"
             job.progress = 0
-            job.message = f"Render gagal; menjadwalkan percobaan {job.attempt + 1}."
+            job.message = f"Render gagal; menunggu antrean percobaan {job.attempt + 1}."
             job.error = failure
             job.lease_token = None
             job.lease_expires_at = None
             db.commit()
 
-            try:
-                await dispatch_render(str(job.id), job.zip_key, job.composition_id)
-            except Exception as exc:
-                job.error = f"{failure}; dispatch retry gagal: {str(exc)[:1500]}"
-                db.commit()
-                return {"ok": True, "status": "queued", "retry_dispatched": False}
+            result = await schedule_jobs(db)
 
-            return {"ok": True, "status": "queued", "retry_dispatched": True}
+            return {
+                "ok": True,
+                "status": "queued",
+                "retry_dispatched": result["dispatched"] > 0,
+            }
 
         job.status = "failed"
         job.progress = max(job.progress, data.progress)
@@ -181,6 +180,9 @@ async def worker_update(
         job.lease_token = None
         job.lease_expires_at = None
         db.commit()
+
+        await schedule_jobs(db)
+
         return {"ok": True, "status": "failed"}
 
     job.status = data.status
@@ -203,6 +205,9 @@ async def worker_update(
         job.lease_expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
 
     db.commit()
+
+    if data.status == "completed":
+        await schedule_jobs(db)
 
     return {"ok": True, "status": job.status}
 
@@ -307,53 +312,62 @@ async def recover_expired_jobs(
     expected = os.environ.get("WORKER_CALLBACK_SECRET", "")
     if not expected or not authorization:
         raise HTTPException(401, "Unauthorized")
+
     supplied = authorization.removeprefix("Bearer ")
     if not secrets.compare_digest(supplied, expected):
         raise HTTPException(401, "Unauthorized")
 
     now = datetime.now(timezone.utc)
+    dispatch_cutoff = now - timedelta(minutes=30)
+
     jobs = db.query(RenderJob).filter(
         RenderJob.status.in_(["extracting", "installing", "in-progress"]),
         RenderJob.lease_expires_at <= now,
     ).with_for_update(skip_locked=True).all()
 
-    pending = []
+    recovered = 0
     failed = 0
 
     for job in jobs:
         job.lease_token = None
         job.lease_expires_at = None
         job.error = "Worker lease kedaluwarsa."
+
         if job.attempt < job.max_attempts:
             job.status = "queued"
             job.progress = 0
-            job.message = "Job dikembalikan ke antrean."
-            pending.append((str(job.id), job.zip_key, job.composition_id))
+            job.message = "Worker gagal. Job dikembalikan ke antrean."
+            recovered += 1
         else:
             job.status = "failed"
             job.message = "Percobaan render habis."
             failed += 1
 
+    stuck_dispatches = db.query(RenderJob).filter(
+        RenderJob.status == "dispatching",
+        RenderJob.started_at <= dispatch_cutoff,
+    ).with_for_update(skip_locked=True).all()
+
+    for job in stuck_dispatches:
+        job.status = "queued"
+        job.started_at = None
+        job.progress = 0
+        job.message = "Dispatch terlalu lama. Job dikembalikan ke antrean."
+        job.error = "Dispatch reservation expired."
+        recovered += 1
+
     db.commit()
 
-    dispatched = 0
-    dispatch_errors = 0
-    for job_id, zip_key, composition_id in pending:
-        try:
-            await dispatch_render(job_id, zip_key, composition_id)
-            dispatched += 1
-        except Exception as exc:
-            dispatch_errors += 1
-            job = db.query(RenderJob).filter(RenderJob.id == uuid.UUID(job_id)).first()
-            if job:
-                job.error = f"Dispatch recovery gagal: {str(exc)[:500]}"
-                db.commit()
+    result = await schedule_jobs(db)
 
     return {
         "ok": True,
-        "dispatched": dispatched,
-        "dispatch_errors": dispatch_errors,
+        "recovered": recovered,
         "failed": failed,
+        "dispatched": result["dispatched"],
+        "dispatch_errors": result["dispatch_errors"],
+        "active": result["active"],
+        "limit": result["limit"],
     }
 
 
