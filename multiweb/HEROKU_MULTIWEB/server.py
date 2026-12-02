@@ -36,6 +36,6 @@ class HostDispatcher:
                 with flask_app.app_context():
                     return flask_app(environ, start_response)
 
-        return Response("Domain tidak ditemukan", status=404)(environ, start_response)
+        return Response(f"Domain tidak ditemukan: {host}", status=404)(environ, start_response)
 
 app = HostDispatcher()
