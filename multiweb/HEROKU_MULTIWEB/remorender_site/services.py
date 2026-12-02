@@ -6,8 +6,9 @@ from .extensions import db
 from .models import RenderJob, AuditLog, JobLog
 
 def r2_client():
-    required = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_BUCKET"]
-    if not all(os.getenv(k) for k in required):
+    required = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]
+    bucket = os.getenv("R2_BUCKET") or os.getenv("R2_BUCKET_NAME")
+    if not all(os.getenv(k) for k in required) or not bucket:
         raise RuntimeError("Konfigurasi Cloudflare R2 belum lengkap.")
     endpoint = os.getenv("R2_ENDPOINT_URL") or f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com"
     return boto3.client("s3", endpoint_url=endpoint, aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
@@ -15,7 +16,7 @@ def r2_client():
         config=BotoConfig(signature_version="s3v4"), region_name="auto")
 
 def upload_zip(file_storage, key):
-    r2_client().upload_fileobj(file_storage, os.environ["R2_BUCKET"], key, ExtraArgs={"ContentType": "application/zip"})
+    r2_client().upload_fileobj(file_storage, (os.getenv("R2_BUCKET") or os.environ["R2_BUCKET_NAME"]), key, ExtraArgs={"ContentType": "application/zip"})
 
 def dispatch_github(job_id, zip_key, composition_id):
     token, repo = os.getenv("GITHUB_TOKEN"), os.getenv("GITHUB_REPOSITORY")

@@ -5,7 +5,7 @@ from .models import RenderJob
 from .services import r2_client
 
 def run_cleanup():
-    bucket=os.getenv("R2_BUCKET"); client=r2_client(); now=datetime.now(timezone.utc)
+    bucket=os.getenv("R2_BUCKET") or os.getenv("R2_BUCKET_NAME"); client=r2_client(); now=datetime.now(timezone.utc)
     expired=RenderJob.query.filter(RenderJob.expires_at<=now,RenderJob.video_key.isnot(None)).all()
     for job in expired:
         try:
