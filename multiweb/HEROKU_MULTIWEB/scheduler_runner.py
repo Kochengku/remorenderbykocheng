@@ -1,4 +1,5 @@
 import sys
+import os
 import requests
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -44,6 +45,7 @@ run_process_update_queue = safe_import_multi(
 # =========================
 WEB1_URL = "https://control.kocheng.biz.id"
 WEB3_URL = "https://control.skyforgia.web.id"
+RENDER_URL = "https://remorender.kocheng.biz.id"
 
 # =========================
 # ✅ ROUTING + JAM (FULL HTTP)
@@ -136,6 +138,25 @@ try:
             print("✅ RESPONSE:", r.text)
         else:
             print("⏭️ Skip sync_coin_github (bukan jam penuh)")
+
+    elif job == "sync_coin_github_remorender":
+        if now.minute == 0:
+            secret = os.getenv("COIN_BACKUP_SECRET", "")
+            if not secret:
+                raise RuntimeError(
+                    "COIN_BACKUP_SECRET belum diatur pada aplikasi scheduler"
+                )
+
+            print("✅ EKSEKUSI backup coin RemoRender (1 JAM)")
+            r = requests.post(
+                f"{RENDER_URL}/internal/sync-coin-github",
+                headers={"X-Coin-Backup-Secret": secret},
+                timeout=300
+            )
+            r.raise_for_status()
+            print("✅ RESPONSE:", r.text)
+        else:
+            print("⏭️ Skip backup RemoRender (bukan jam penuh)")
 
     # =========================
     # ✅ RESET UPGRADE (BEBAS)
