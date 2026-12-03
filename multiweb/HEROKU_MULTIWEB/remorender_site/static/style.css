@@ -132,3 +132,143 @@ input:focus,select:focus,textarea:focus {
 button:disabled {opacity:.45;cursor:not-allowed;transform:none}
 .account-actions {display:flex;gap:10px;flex-wrap:wrap}
 .account-actions a {display:inline-block}
+
+
+/* Global brand footer */
+.site-footer {
+  width:100%;
+  max-width:1100px;
+  margin:52px auto 0;
+  padding:19px 0 5px;
+  border-top:1px solid #ffffff12;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:14px;
+  flex-wrap:wrap;
+  color:#8589a2;
+  font-size:11px;
+}
+.site-footer-brand {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.site-footer .brand {
+  font-size:13px;
+  font-weight:800;
+  text-decoration:none;
+  color:#f0edff;
+}
+.footer-tagline {
+  padding-left:12px;
+  border-left:1px solid #ffffff25;
+  color:#a7a2bc;
+}
+.site-footer-credit strong {
+  color:#c9b9ff;
+  font-weight:700;
+}
+
+/* Kocheng's landing-page promotion */
+.partner-section {
+  max-width:1100px;
+  margin:30px auto 55px;
+}
+.partner-card {
+  position:relative;
+  overflow:hidden;
+  display:flex;
+  align-items:center;
+  gap:24px;
+  padding:30px;
+  border:1px solid #8e70d83d;
+  border-radius:20px;
+  background:linear-gradient(115deg,#17152a,#111522 65%,#1b1730);
+  box-shadow:0 15px 45px #0002;
+}
+.partner-card::after {
+  content:"";
+  position:absolute;
+  width:230px;
+  height:230px;
+  right:8%;
+  top:-145px;
+  border-radius:50%;
+  background:#9874ff18;
+  filter:blur(5px);
+  pointer-events:none;
+}
+.partner-icon {
+  flex:0 0 54px;
+  width:54px;
+  height:54px;
+  display:grid;
+  place-items:center;
+  border-radius:16px;
+  color:#d8caff;
+  font-size:25px;
+  background:#9270e526;
+  border:1px solid #b49aff35;
+}
+.partner-copy {
+  position:relative;
+  z-index:1;
+  max-width:650px;
+}
+.partner-copy h2 {
+  margin:7px 0 9px;
+  font-size:clamp(20px,3vw,27px);
+}
+.partner-copy p {
+  max-width:600px;
+  color:#a7abc1;
+  font-size:13px;
+  line-height:1.8;
+  margin:0 0 17px;
+}
+.partner-link {
+  display:inline-block;
+  text-decoration:none;
+}
+.partner-decoration {
+  position:relative;
+  z-index:1;
+  margin-left:auto;
+  color:#c9b9ff;
+  font-size:17px;
+  font-weight:800;
+  letter-spacing:2px;
+  text-align:right;
+  opacity:.65;
+  white-space:nowrap;
+}
+.partner-decoration span {
+  font-size:8px;
+  letter-spacing:1.5px;
+  color:#9992b5;
+}
+@media(max-width:650px) {
+  .site-footer {
+    margin-top:35px;
+    padding:17px 0 8px;
+    justify-content:center;
+    text-align:center;
+  }
+  .site-footer-brand {
+    justify-content:center;
+  }
+  .partner-card {
+    padding:22px 18px;
+    align-items:flex-start;
+    gap:14px;
+  }
+  .partner-decoration {display:none}
+  .partner-icon {
+    flex-basis:42px;
+    width:42px;
+    height:42px;
+    font-size:20px;
+  }
+}

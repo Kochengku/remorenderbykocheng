@@ -8,6 +8,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="icon" type="image/png" href="https://i.postimg.cc/zv6vgB92/remorender-favicon.png">
+<link rel="shortcut icon" href="https://i.postimg.cc/zv6vgB92/remorender-favicon.png">
+<link rel="apple-touch-icon" href="https://i.postimg.cc/zv6vgB92/remorender-favicon.png">
 <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
@@ -41,6 +44,15 @@
 {% for category,message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
 {% endwith %}
 {% block content %}{% endblock %}
+<footer class="site-footer">
+  <div class="site-footer-brand">
+    <a class="brand" href="/">REMO<span>RENDER</span></a>
+    <span class="footer-tagline">Sahabat AI Nusantara</span>
+  </div>
+  <div class="site-footer-credit">
+    Dikembangkan bersama <strong>Kocheng's</strong>
+  </div>
+</footer>
 </main>
 {% if current_user.is_authenticated %}</div>{% endif %}
 </body>
