@@ -21,3 +21,94 @@
 .how-section{border-top:1px solid #25283d;display:grid;grid-template-columns:.8fr 1.2fr;gap:50px}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}.steps b{font:12px 'DM Mono';color:#9b7bff}.steps h3{font-size:14px}.public-footer{max-width:1120px;margin:0 auto;padding:30px 24px 45px;border-top:1px solid #25283d;display:flex;justify-content:space-between;align-items:center}.public-footer>span{font-size:11px;color:#747b98}
 .google-button{display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid #343951;border-radius:9px;padding:13px;color:#f3f4ff;text-decoration:none;font-weight:700;font-size:12px}.google-button b{font-size:18px;color:#8eb5ff}.auth-divider{text-align:center;color:#737b98;font-size:10px;margin:18px 0;position:relative}.video-result{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}.video-result h2{margin:8px 0 16px}.video-result video{width:100%;max-height:600px;background:#05060a;border-radius:12px}.video-actions{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:14px}
 @media(max-width:800px){.public-nav{height:auto;padding:18px 16px;gap:12px}.public-nav nav{gap:10px}.public-nav nav a{font-size:10px}.public-nav nav a[href="#features"],.public-nav nav a[href="#how"]{display:none}.hero{padding:75px 18px 55px}.hero h1{letter-spacing:-2px}.hero-copy{font-size:14px}.hero-meta{gap:12px;font-size:8px}.preview-main{padding:20px 14px}.preview-stats{gap:6px}.preview-stats div{padding:9px}.preview-stats b{font-size:14px}.feature-section,.how-section{padding:55px 18px}.feature-grid{grid-template-columns:1fr}.how-section{grid-template-columns:1fr;gap:20px}.steps{grid-template-columns:1fr}.public-footer{padding:25px 18px}.public-footer>span{font-size:9px}.video-actions{align-items:flex-start;flex-direction:column}}
+
+
+/* Bottom navigation dock */
+.sidebar {
+  position:fixed; z-index:100; left:50%; bottom:18px;
+  top:auto; transform:translateX(-50%); width:max-content;
+  max-width:calc(100% - 28px); height:auto;
+  padding:10px 14px; display:flex; flex-direction:row;
+  align-items:center; gap:14px; border:1px solid #34304f;
+  border-radius:18px; background:rgba(13,14,27,.94);
+  backdrop-filter:blur(18px); box-shadow:0 12px 45px #0009;
+}
+.sidebar .brand,.sidebar>.muted,.side-foot {display:none}
+.sidebar nav {
+  display:flex; align-items:center; gap:5px;
+}
+.sidebar nav a {
+  display:flex; align-items:center; gap:7px;
+  color:#c5c8dc; text-decoration:none; padding:10px 12px;
+  border-radius:11px; font-size:12px; white-space:nowrap;
+  transition:background .2s,color .2s,transform .2s;
+}
+.sidebar nav a:hover {
+  background:#292442; color:white; transform:translateY(-2px);
+}
+.sidebar form {margin:0}
+.sidebar .logout {
+  width:auto; margin:0; padding:10px 13px;
+  border-radius:11px; white-space:nowrap;
+  background:#292442; border:1px solid #40365f;
+  color:#e7ddff;
+}
+.main {
+  margin:0; width:100%; max-width:1500px;
+  padding:42px 5vw 120px;
+}
+
+/* Subtle interface motion */
+.stat,.panel,.auth-card,.feature-card {
+  animation:ui-enter .45s ease both;
+  transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;
+}
+.stat:hover,.panel:hover,.feature-card:hover {
+  border-color:#484064;
+  box-shadow:0 12px 35px #0003;
+}
+button,.primary,.secondary,.google-button {
+  transition:transform .2s ease,filter .2s ease,box-shadow .2s ease;
+}
+button:hover,.primary:hover,.secondary:hover {
+  transform:translateY(-2px);
+  box-shadow:0 7px 20px #0004;
+}
+.panel {animation-delay:.05s}
+.stats .stat:nth-child(2) {animation-delay:.06s}
+.stats .stat:nth-child(3) {animation-delay:.12s}
+.progress span {transition:width .45s ease}
+.logs p {animation:ui-enter .2s ease both}
+
+@keyframes ui-enter {
+  from {opacity:0;transform:translateY(9px)}
+  to {opacity:1;transform:translateY(0)}
+}
+
+@media(max-width:800px) {
+  .sidebar {
+    left:10px; bottom:10px; transform:none;
+    width:calc(100% - 20px); max-width:none;
+    justify-content:center; gap:5px; padding:8px 6px;
+    border-radius:16px;
+  }
+  .sidebar nav {
+    flex:1; min-width:0; justify-content:space-around;
+    gap:1px;
+  }
+  .sidebar nav a {
+    flex:1; justify-content:center; gap:4px;
+    padding:10px 5px; font-size:10px;
+  }
+  .sidebar .logout {padding:10px 8px;font-size:10px}
+  .main {padding:25px 16px 105px}
+}
+
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+    scroll-behavior:auto !important;
+    transition-duration:.01ms !important;
+  }
+}

@@ -3,4 +3,37 @@
 <section class="panel"><div class="section-title"><div><div class="eyebrow">NEW RENDER</div><h2>Upload project</h2></div><span class="muted">ZIP · Maksimal 100 MB</span></div>
 <form method="post" action="/renders" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="upload"><input type="file" name="project" accept=".zip,application/zip" required><p class="muted">Pilih ZIP project Remotion kamu.</p></div><label>Composition ID</label><input name="compositionId" value="" placeholder="Kosongkan untuk otomatis memilih composition" ><button class="primary">Start rendering ↗</button></form></section>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">ACTIVITY</div><h2>Render history</h2></div></div>
-{% if jobs %}<div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Status</th><th>Progress</th><th>Created</th><th></th></tr></thead><tbody>{% for j in jobs %}<tr><td class="mono">{{ j.job_id[:8] }}…</td><td><span class="status {{ j.status }}">{{ j.status }}</span></td><td>{{ j.get('progress',0) }}%</td><td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/renders/{{ j.job_id }}">Details →</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Belum ada render. Upload project pertama kamu.</p>{% endif %}</section>{% endblock %}
+{% if jobs %}<div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Status</th><th>Progress</th><th>Created</th><th></th></tr></thead><tbody>{% for j in jobs %}<tr data-job-id="{{ j.job_id }}"><td class="mono">{{ j.job_id[:8] }}…</td><td><span class="status {{ j.status }} job-status">{{ j.status }}</span></td><td><span class="job-progress">{{ j.progress or 0 }}%</span></td><td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/renders/{{ j.job_id }}">Details →</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Belum ada render. Upload project pertama kamu.</p>{% endif %}</section>
+<script>
+(() => {
+  const rows = [...document.querySelectorAll("[data-job-id]")];
+  if (!rows.length) return;
+
+  async function updateJobs() {
+    await Promise.all(rows.map(async row => {
+      try {
+        const response = await fetch(
+          "/api/renders/" + encodeURIComponent(row.dataset.jobId),
+          {cache:"no-store"}
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+
+        const progress = row.querySelector(".job-progress");
+        const status = row.querySelector(".job-status");
+
+        if (progress) progress.textContent = data.progress + "%";
+        if (status) {
+          status.textContent = data.status;
+          status.className = "status " + data.status + " job-status";
+        }
+      } catch (e) {}
+    }));
+  }
+
+  updateJobs();
+  setInterval(updateJobs, 5000);
+})();
+</script>
+
+{% endblock %}
