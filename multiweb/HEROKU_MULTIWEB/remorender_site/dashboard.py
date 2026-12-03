@@ -6,6 +6,7 @@ from flask_login import login_required, current_user
 from .extensions import db
 from .models import User, RenderJob, JobLog
 from .services import create_api_render, refresh_render_job, queue_position, audit
+import io
 
 dashboard_bp=Blueprint("dashboard",__name__)
 def day_key(): return datetime.now(ZoneInfo(os.getenv("TIMEZONE","Asia/Jakarta"))).date().isoformat()
@@ -16,9 +17,11 @@ def validate_remotion_zip(file_storage):
     MAX_FILE_SIZE = 100 * 1024 * 1024
     MAX_TOTAL_SIZE = 500 * 1024 * 1024
 
-    stream = file_storage.stream
+    original_stream = file_storage.stream
 
     try:
+        original_stream.seek(0)
+        stream = io.BytesIO(original_stream.read())
         stream.seek(0)
 
         with zipfile.ZipFile(stream, "r") as archive:
@@ -106,7 +109,7 @@ def validate_remotion_zip(file_storage):
     except zipfile.BadZipFile:
         raise ValueError("File bukan ZIP yang valid atau arsip rusak.")
     finally:
-        stream.seek(0)
+        original_stream.seek(0)
 
 
 @dashboard_bp.route("/")
