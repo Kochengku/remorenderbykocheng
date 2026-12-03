@@ -1,5 +1,10 @@
 {% extends "base.html" %}{% block content %}<div class="page-head"><div><div class="eyebrow">WORKSPACE OVERVIEW</div><h1>Dashboard</h1><p class="muted">Halo, {{ current_user.name }}. Siapkan project berikutnya.</p></div><span class="pill">● SYSTEM READY</span></div>
-<div class="stats"><div class="stat"><span>Kuota hari ini</span><strong>{{ [quota-used,0]|max }} <small>/ {{ quota }}</small></strong></div><div class="stat"><span>Total render</span><strong>{{ jobs|length }}</strong></div><div class="stat"><span>Concurrent limit</span><strong>5 <small>global</small></strong></div></div>
+<div class="stats">
+<div class="stat"><span>Sisa limit harian</span><strong>{{ [quota-used,0]|max }} <small>/ {{ quota }}</small></strong></div>
+<div class="stat"><span>Limit tambahan</span><strong>{{ current_user.render_credits or 0 }}</strong><small>Limit dari koin/admin</small></div>
+<div class="stat"><span>Total render</span><strong>{{ jobs|length }}</strong></div>
+<div class="stat"><span>Concurrent limit</span><strong>5 <small>global</small></strong></div>
+</div>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">NEW RENDER</div><h2>Upload project</h2></div><span class="muted">ZIP · Maksimal 100 MB</span></div>
 <form method="post" action="/renders" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="upload"><input type="file" name="project" accept=".zip,application/zip" required><p class="muted">Pilih ZIP project Remotion kamu.</p></div><label>Composition ID</label><input name="compositionId" value="" placeholder="Kosongkan untuk otomatis memilih composition" ><button class="primary">Start rendering ↗</button></form></section>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">ACTIVITY</div><h2>Render history</h2></div></div>

@@ -9,8 +9,8 @@
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="confirmation">Ketik DELETE untuk mengonfirmasi</label>
     <input id="confirmation" name="confirmation" required autocomplete="off" placeholder="DELETE">
-    <button type="submit" class="btn btn-danger">Hapus akun secara permanen</button>
-    <a href="{{ url_for('dashboard.index') }}">Batal</a>
+    <button type="submit" class="btn-danger">Hapus akun secara permanen</button>
+    <a class="secondary" href="{{ url_for('dashboard.index') }}">Batal</a>
   </form>
 </section>
 {% endblock %}

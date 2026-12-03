@@ -124,6 +124,31 @@ def start_afk():
     return redirect(url_for("economy.coins"))
 
 
+@economy_bp.route("/coins/afk/cancel", methods=["POST"])
+@login_required
+def cancel_afk():
+    session_id = request.form.get("session_id", type=int)
+    if not session_id:
+        return "", 204
+
+    account = User.query.filter_by(id=current_user.id).with_for_update().first()
+    if account is None:
+        db.session.rollback()
+        return "", 204
+
+    session = CoinSession.query.filter_by(
+        id=session_id, user_id=account.id,
+        status="active", claimed_at=None
+    ).with_for_update().first()
+
+    if session is not None:
+        session.status = "cancelled"
+        db.session.commit()
+    else:
+        db.session.rollback()
+    return "", 204
+
+
 @economy_bp.route("/coins/afk/claim", methods=["POST"])
 @login_required
 def claim_afk():
@@ -165,7 +190,7 @@ def claim_afk():
 
     reward = random.choices(
         [1, 2, 3, 5, 8],
-        weights=[55, 25, 12, 6, 2],
+        weights=[70, 20, 7, 2.5, 0.5],
         k=1,
     )[0]
 

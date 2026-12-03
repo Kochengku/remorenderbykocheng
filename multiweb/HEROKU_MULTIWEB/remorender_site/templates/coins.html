@@ -24,7 +24,7 @@
     <div class="upload">
       <div id="afk-progress" style="height:8px;width:0%;background:var(--accent,#8b7cff);border-radius:20px"></div>
     </div>
-    <form method="post" action="{{ url_for('economy.claim_afk') }}">
+    <form id="afk-claim-form" method="post" action="{{ url_for('economy.claim_afk') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="session_id" value="{{ active_session.id }}">
       <button class="primary" id="claim-button" type="submit" disabled>Klaim Koin</button>
@@ -36,6 +36,21 @@
       const timer = document.getElementById("afk-timer");
       const progress = document.getElementById("afk-progress");
       const button = document.getElementById("claim-button");
+      const claimForm = document.getElementById("afk-claim-form");
+      const sessionId = "{{ active_session.id }}";
+      const csrfToken = "{{ csrf_token() }}";
+      let claiming = false;
+
+      claimForm.addEventListener("submit", () => { claiming = true; });
+      window.addEventListener("pagehide", () => {
+        if (claiming) return;
+        const payload = new URLSearchParams({
+          session_id: sessionId,
+          csrf_token: csrfToken
+        });
+        navigator.sendBeacon("{{ url_for('economy.cancel_afk') }}", payload);
+      });
+
       function update() {
         const elapsed = Math.max(0, Date.now() - started);
         const remaining = Math.max(0, Math.ceil((duration - elapsed) / 1000));
@@ -55,7 +70,7 @@
       <button class="primary" type="submit">▶ Mulai AFK</button>
     </form>
   {% endif %}
-  <p class="muted">Hadiah acak: 1, 2, 3, 5, atau 8 koin.</p>
+  <p class="muted">Hadiah acak: 1, 2, 3, 5, atau 8 koin. Hadiah besar lebih langka.</p>
 </section>
 
 <section class="panel">
