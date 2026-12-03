@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
+import base64, hashlib, hmac, json, struct, time
 import os
 import secrets
-from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app
+from flask import Blueprint, render_template, request, redirect, url_for, flash, current_app, session
 from flask_login import login_user, logout_user, login_required, current_user
 import requests
 from werkzeug.security import generate_password_hash, check_password_hash
@@ -12,6 +13,171 @@ auth_bp = Blueprint("auth", __name__)
 
 @login_manager.user_loader
 def load_user(user_id): return get_user(user_id)
+
+
+def _primary_admin_email():
+    return (os.getenv("PRIMARY_ADMIN_EMAIL") or os.getenv("ADMIN_EMAIL")
+            or "adminrender@kocheng.biz.id").strip().lower()
+
+
+def _is_primary_admin(user):
+    return bool(user and user.email.strip().lower() == _primary_admin_email())
+
+
+def _totp_code(secret, timestamp=None):
+    timestamp = int(timestamp or time.time())
+    key = base64.b32decode(secret.upper() + "=" * ((8 - len(secret) % 8) % 8))
+    counter = struct.pack(">Q", timestamp // 30)
+    digest = hmac.new(key, counter, hashlib.sha1).digest()
+    offset = digest[-1] & 0x0F
+    number = struct.unpack(">I", digest[offset:offset + 4])[0] & 0x7fffffff
+    return str(number % 1000000).zfill(6)
+
+
+def _verify_totp(secret, code):
+    code = "".join(ch for ch in str(code or "") if ch.isdigit())
+    if len(code) != 6:
+        return False
+    now = time.time()
+    return any(hmac.compare_digest(_totp_code(secret, now + shift * 30), code)
+               for shift in (-1, 0, 1))
+
+
+def _admin_security():
+    from .models import AdminSecurity
+    return AdminSecurity.query.filter_by(user_id=current_user.id).first()
+
+
+@auth_bp.before_app_request
+def enforce_primary_admin_2fa():
+    if not current_user.is_authenticated or not _is_primary_admin(current_user):
+        return None
+
+    allowed = {
+        "auth.twofa_setup", "auth.twofa_verify", "auth.logout",
+        "auth.change_password", "static",
+    }
+    if request.endpoint in allowed or request.endpoint is None:
+        return None
+
+    security = _admin_security()
+    if not security or not security.totp_enabled or not security.totp_secret:
+        return redirect(url_for("auth.twofa_setup"))
+    if not session.get("primary_admin_2fa_verified"):
+        return redirect(url_for("auth.twofa_verify"))
+    return None
+
+
+@auth_bp.route("/2fa/setup", methods=["GET", "POST"])
+@login_required
+@limiter.limit("10 per hour")
+def twofa_setup():
+    if not _is_primary_admin(current_user):
+        return redirect(url_for("dashboard.index"))
+
+    from .models import AdminSecurity
+    security = _admin_security()
+    if security and security.totp_enabled:
+        return redirect(url_for("auth.twofa_verify"))
+
+    if not security:
+        security = AdminSecurity(user_id=current_user.id, totp_secret="")
+        db.session.add(security)
+        db.session.commit()
+
+    if not security.totp_secret:
+        security.totp_secret = base64.b32encode(secrets.token_bytes(20)).decode().rstrip("=")
+        db.session.commit()
+
+    uri = (
+        "otpauth://totp/RemoRender:"
+        + current_user.email
+        + "?secret=" + security.totp_secret
+        + "&issuer=RemoRender&algorithm=SHA1&digits=6&period=30"
+    )
+    qr_svg = ""
+    try:
+        import qrcode
+        import qrcode.image.svg
+        qr = qrcode.QRCode(box_size=6, border=3)
+        qr.add_data(uri)
+        qr.make(fit=True)
+        image = qr.make_image(image_factory=qrcode.image.svg.SvgPathImage)
+        import io
+        output = io.BytesIO()
+        image.save(output)
+        qr_svg = base64.b64encode(output.getvalue()).decode("ascii")
+    except Exception:
+        current_app.logger.exception("Local 2FA QR generation failed")
+
+    if request.method == "POST":
+        current_password = request.form.get("current_password", "")
+        if not check_password_hash(current_user.password_hash, current_password):
+            flash("Password RemoRender tidak cocok. Aktivasi 2FA dibatalkan.", "danger")
+        elif not _verify_totp(security.totp_secret, request.form.get("code")):
+            flash("Kode authenticator tidak valid. Periksa waktu perangkat.", "danger")
+        else:
+            recovery = [secrets.token_hex(5).upper() for _ in range(10)]
+            security.totp_enabled = True
+            security.recovery_codes = json.dumps(
+                [generate_password_hash(code) for code in recovery]
+            )
+            db.session.commit()
+            session["primary_admin_2fa_verified"] = True
+            flash("2FA aktif. Simpan kode pemulihan di tempat aman.", "success")
+            return render_template("twofa_recovery.html", codes=recovery)
+
+    return render_template(
+        "twofa_setup.html",
+        secret=security.totp_secret,
+        qr_svg=qr_svg,
+        uri=uri,
+    )
+
+
+@auth_bp.route("/2fa/recovery", methods=["GET"])
+@login_required
+def twofa_recovery():
+    if not _is_primary_admin(current_user):
+        return redirect(url_for("dashboard.index"))
+    codes = session.pop("primary_admin_recovery_codes", None)
+    if not codes:
+        return redirect(url_for("dashboard.index"))
+    return render_template("twofa_recovery.html", codes=codes)
+
+
+@auth_bp.route("/2fa/verify", methods=["GET", "POST"])
+@login_required
+@limiter.limit("5 per minute")
+def twofa_verify():
+    if not _is_primary_admin(current_user):
+        return redirect(url_for("dashboard.index"))
+
+    security = _admin_security()
+    if not security or not security.totp_enabled:
+        return redirect(url_for("auth.twofa_setup"))
+
+    if request.method == "POST":
+        code = request.form.get("code", "").strip()
+        if _verify_totp(security.totp_secret, code):
+            session["primary_admin_2fa_verified"] = True
+            return redirect(url_for("dashboard.index"))
+
+        hashes = json.loads(security.recovery_codes or "[]")
+        matched = next((i for i, hashed in enumerate(hashes)
+                        if check_password_hash(hashed, code)), None)
+        if matched is not None:
+            hashes.pop(matched)
+            security.recovery_codes = json.dumps(hashes)
+            db.session.commit()
+            session["primary_admin_2fa_verified"] = True
+            flash("Kode pemulihan diterima. Sisa kode: " + str(len(hashes)), "warning")
+            return redirect(url_for("dashboard.index"))
+
+        flash("Kode salah atau sudah digunakan.", "danger")
+
+    return render_template("twofa_verify.html")
+
 
 @auth_bp.route("/register", methods=["GET", "POST"])
 @limiter.limit("10 per hour")
@@ -45,14 +211,15 @@ def login():
         user=User.query.filter_by(email=email).first()
         if user and user.status=="active" and check_password_hash(user.password_hash,request.form.get("password","")):
             login_user(user)
-            return redirect(url_for("auth.change_password") if user.must_change_password else url_for("dashboard.index"))
+            session.pop("primary_admin_2fa_verified", None)
+            return redirect(url_for("auth.change_password") if user.must_change_password else (url_for("auth.twofa_setup") if _is_primary_admin(user) else url_for("dashboard.index")))
         flash("Email atau password salah, atau akun dinonaktifkan.", "danger")
     return render_template("auth.html", mode="login")
 
 @auth_bp.route("/logout", methods=["POST"])
 @login_required
 def logout():
-    logout_user(); flash("Kamu sudah keluar.", "success"); return redirect(url_for("auth.login"))
+    logout_user(); session.clear(); flash("Kamu sudah keluar.", "success"); return redirect(url_for("auth.login"))
 
 @auth_bp.route("/change-password", methods=["GET", "POST"])
 @login_required
@@ -125,11 +292,12 @@ def google_callback():
             db.session.commit()
 
         login_user(user)
+        session.pop("primary_admin_2fa_verified", None)
         flash("Berhasil masuk menggunakan Google.", "success")
         return redirect(
             url_for("auth.change_password")
             if user.must_change_password
-            else url_for("dashboard.index")
+            else (url_for("auth.twofa_setup") if _is_primary_admin(user) else url_for("dashboard.index"))
         )
 
     except Exception:

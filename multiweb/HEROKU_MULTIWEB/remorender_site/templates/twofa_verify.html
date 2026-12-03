@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Verifikasi 2FA - RemoRender{% endblock %}
+{% block content %}
+<section class="panel" style="max-width:520px;margin:45px auto">
+  <div class="eyebrow">SECURITY CHECK</div>
+  <h1>Verifikasi identitas</h1>
+  <p class="muted">Masukkan kode 6 digit dari aplikasi authenticator atau salah satu kode pemulihan.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Kode verifikasi</label>
+    <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="32" required autofocus>
+    <button class="primary" type="submit">Verifikasi dan lanjutkan</button>
+  </form>
+</section>
+{% endblock %}

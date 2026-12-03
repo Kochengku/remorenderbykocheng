@@ -45,12 +45,47 @@ def create_app():
 def bootstrap_admin():
     from werkzeug.security import generate_password_hash
     from .models import User
-    email=os.getenv("ADMIN_EMAIL","").strip().lower(); password=os.getenv("ADMIN_INITIAL_PASSWORD","")
-    if not email or not password: return
-    if User.query.filter(User.role.in_(["admin","superadmin"])).count()==0:
-        db.session.add(User(email=email,name="Super Admin",password_hash=generate_password_hash(password),
-            role="superadmin",status="active",daily_quota=3,bonus_quota=0,must_change_password=True))
+
+    email = (
+        os.getenv("PRIMARY_ADMIN_EMAIL")
+        or os.getenv("ADMIN_EMAIL")
+        or "adminrender@kocheng.biz.id"
+    ).strip().lower()
+    password = os.getenv("ADMIN_INITIAL_PASSWORD", "")
+
+    if not email or "@" not in email:
+        raise RuntimeError("PRIMARY_ADMIN_EMAIL tidak valid.")
+
+    user = User.query.filter_by(email=email).first()
+
+    if user is None:
+        if not password:
+            return
+        user = User(
+            email=email,
+            name="Super Admin",
+            password_hash=generate_password_hash(password),
+            role="superadmin",
+            status="active",
+            daily_quota=3,
+            bonus_quota=0,
+            must_change_password=True,
+        )
+        db.session.add(user)
         db.session.commit()
+        return
+
+    # Pertahankan password akun lama.
+    changed = False
+    if user.role != "superadmin":
+        user.role = "superadmin"
+        changed = True
+    if user.status != "active":
+        user.status = "active"
+        changed = True
+    if changed:
+        db.session.commit()
+
 
 
 app = create_app()

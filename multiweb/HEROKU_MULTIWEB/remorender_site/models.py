@@ -89,3 +89,28 @@ def get_user(user_id):
         return db.session.get(User, int(user_id))
     except (TypeError, ValueError):
         return None
+
+
+class AdminSecurity(db.Model):
+    """Pengaturan 2FA untuk admin utama."""
+    __tablename__ = "remorender_admin_security"
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("remorender_users.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    totp_secret = db.Column(db.String(64), nullable=False, default="")
+    totp_enabled = db.Column(db.Boolean, nullable=False, default=False)
+    recovery_codes = db.Column(db.Text, nullable=False, default="[]")
+    created_at = db.Column(
+        db.DateTime(timezone=True), nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+    updated_at = db.Column(
+        db.DateTime(timezone=True), nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc)
+    )

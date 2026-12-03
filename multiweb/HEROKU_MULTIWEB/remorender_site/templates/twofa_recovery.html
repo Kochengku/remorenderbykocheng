@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Kode Pemulihan - RemoRender{% endblock %}
+{% block content %}
+<section class="panel" style="max-width:620px;margin:35px auto">
+  <div class="eyebrow">BACKUP SECURITY</div>
+  <h1>Simpan kode pemulihan</h1>
+  <p class="muted">Simpan kode-kode ini di tempat aman dan offline. Setiap kode hanya bisa digunakan satu kali. Halaman ini hanya menampilkan kode saat aktivasi.</p>
+  <div class="panel">
+    {% for code in codes %}
+      <p class="mono"><strong>{{ code }}</strong></p>
+    {% endfor %}
+  </div>
+  <a class="primary" href="/">Saya sudah menyimpan kode</a>
+</section>
+{% endblock %}
