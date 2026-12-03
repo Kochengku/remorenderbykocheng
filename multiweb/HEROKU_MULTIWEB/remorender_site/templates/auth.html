@@ -1,20 +1,63 @@
 {% extends "base.html" %}
-{% block title %}{{ 'Daftar' if mode=='register' else 'Login' }} · RemoRender{% endblock %}
+{% block title %}
+{{ 'Verifikasi Email' if mode=='verify' else ('Daftar' if mode=='register' else 'Login') }} · RemoRender
+{% endblock %}
 {% block content %}
-<div class="auth-wrap"><div class="auth-card">
-<div class="eyebrow">RENDER WORKSPACE</div>
-<h1>{{ 'Buat akun' if mode=='register' else 'Selamat datang kembali' }}</h1>
-<p class="muted">Kelola project Remotion dan render video dalam satu tempat.</p>
-{% if google_oauth_enabled %}
-<a class="google-button" href="{{ url_for('auth.google_login') }}"><b>G</b> Continue with Google</a>
-<div class="auth-divider"><span>atau gunakan email</span></div>
-{% endif %}
-<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-{% if mode=='register' %}<label>Nama</label><input name="name" required maxlength="80" placeholder="Nama kamu">{% endif %}
-<label>Email</label><input type="email" name="email" required autocomplete="username" placeholder="nama@email.com">
-<label>Password</label><input type="password" name="password" required minlength="{{ 10 if mode=='register' else 1 }}" autocomplete="{{ 'new-password' if mode=='register' else 'current-password' }}">
-<button class="primary full">{{ 'Create account' if mode=='register' else 'Sign in' }}</button>
-</form>
-<p class="muted center">{% if mode=='register' %}Sudah punya akun? <a href="/login">Login</a>{% else %}Belum punya akun? <a href="/register">Daftar</a>{% endif %}</p>
-</div></div>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <div class="eyebrow">RENDER WORKSPACE</div>
+
+    {% if mode == 'verify' %}
+      <h1>Verifikasi email</h1>
+      <p class="muted">Masukkan kode 6 digit yang dikirim ke <b>{{ email }}</b>.</p>
+      <form method="post" action="{{ url_for('auth.verify_email') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <label>Kode verifikasi</label>
+        <input name="code" inputmode="numeric" pattern="[0-9]{6}"
+               maxlength="6" minlength="6" autocomplete="one-time-code"
+               placeholder="000000" required>
+        <button class="primary full" type="submit">Verifikasi email</button>
+      </form>
+      <form method="post" action="{{ url_for('auth.resend_verification_code') }}" style="margin-top:12px">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="secondary full" type="submit">Kirim ulang kode</button>
+      </form>
+      <p class="muted center"><a href="{{ url_for('auth.register') }}">Kembali ke pendaftaran</a></p>
+
+    {% else %}
+      <h1>{{ 'Buat akun' if mode=='register' else 'Selamat datang kembali' }}</h1>
+      <p class="muted">Kelola project Remotion dan render video dalam satu tempat.</p>
+
+      {% if google_oauth_enabled %}
+        <a class="google-button" href="{{ url_for('auth.google_login') }}"><b>G</b> Continue with Google</a>
+        <div class="auth-divider"><span>atau gunakan email</span></div>
+      {% endif %}
+
+      <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if mode=='register' %}
+          <label>Nama</label>
+          <input name="name" required maxlength="80" placeholder="Nama kamu">
+        {% endif %}
+        <label>Email</label>
+        <input type="email" name="email" required autocomplete="username" placeholder="nama@email.com">
+        <label>Password</label>
+        <input type="password" name="password" required
+               minlength="{{ 10 if mode=='register' else 1 }}"
+               autocomplete="{{ 'new-password' if mode=='register' else 'current-password' }}">
+        <button class="primary full" type="submit">
+          {{ 'Daftar dan verifikasi email' if mode=='register' else 'Sign in' }}
+        </button>
+      </form>
+
+      <p class="muted center">
+        {% if mode=='register' %}
+          Sudah punya akun? <a href="/login">Login</a>
+        {% else %}
+          Belum punya akun? <a href="/register">Daftar</a>
+        {% endif %}
+      </p>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}

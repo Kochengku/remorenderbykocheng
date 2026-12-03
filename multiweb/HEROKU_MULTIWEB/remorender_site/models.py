@@ -9,10 +9,14 @@ class User(UserMixin, db.Model):
     name = db.Column(db.String(80), nullable=False)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    has_local_password = db.Column(db.Boolean, nullable=False, default=True)
     role = db.Column(db.String(20), nullable=False, default="user")
     status = db.Column(db.String(20), nullable=False, default="active")
     daily_quota = db.Column(db.Integer, nullable=False, default=3)
     bonus_quota = db.Column(db.Integer, nullable=False, default=0)
+    bio = db.Column(db.Text, nullable=False, default="")
+    coin_balance = db.Column(db.Integer, nullable=False, default=0)
+    render_credits = db.Column(db.Integer, nullable=False, default=0)
     must_change_password = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), onupdate=lambda: datetime.now(timezone.utc))
@@ -43,6 +47,7 @@ class RenderJob(db.Model):
     video_expired = db.Column(db.Boolean, nullable=False, default=False)
     quota_day = db.Column(db.String(10), nullable=False, index=True)
     quota_charged = db.Column(db.Boolean, nullable=False, default=True)
+    quota_source = db.Column(db.String(20), nullable=False, default="daily")
     retry_count = db.Column(db.Integer, nullable=False, default=0)
     created_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc), index=True)
     updated_at = db.Column(db.DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
@@ -84,6 +89,25 @@ class AppSetting(db.Model):
     key = db.Column(db.String(100), unique=True, nullable=False)
     value = db.Column(db.Text, nullable=False)
 
+
+class EmailVerification(db.Model):
+    __tablename__ = "remorender_email_verifications"
+
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(80), nullable=False)
+    password_hash = db.Column(db.String(255), nullable=False)
+    code_hash = db.Column(db.String(255), nullable=False)
+    expires_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    attempts = db.Column(db.Integer, nullable=False, default=0)
+    last_sent_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+
 def get_user(user_id):
     try:
         return db.session.get(User, int(user_id))
@@ -113,4 +137,46 @@ class AdminSecurity(db.Model):
         db.DateTime(timezone=True), nullable=False,
         default=lambda: datetime.now(timezone.utc),
         onupdate=lambda: datetime.now(timezone.utc)
+    )
+
+
+class CoinSession(db.Model):
+    __tablename__ = "remorender_coin_sessions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("remorender_users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    started_at = db.Column(db.DateTime(timezone=True), nullable=False)
+    claimed_at = db.Column(db.DateTime(timezone=True))
+    reward = db.Column(db.Integer, nullable=False, default=0)
+    status = db.Column(db.String(20), nullable=False, default="active", index=True)
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+
+
+class CoinTransaction(db.Model):
+    __tablename__ = "remorender_coin_transactions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("remorender_users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    amount = db.Column(db.Integer, nullable=False)
+    reason = db.Column(db.String(120), nullable=False)
+    actor = db.Column(db.String(255), nullable=False, default="system")
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True,
     )

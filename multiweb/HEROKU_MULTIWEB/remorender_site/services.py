@@ -3,7 +3,7 @@ from datetime import datetime, timezone, timedelta
 from botocore.client import Config as BotoConfig
 from sqlalchemy import func
 from .extensions import db
-from .models import RenderJob, AuditLog, JobLog
+from .models import RenderJob, AuditLog, JobLog, User
 
 def r2_client():
     required = ["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"]
@@ -93,47 +93,91 @@ def get_api_render(job_id):
 
 def refresh_render_job(job):
     try:
-        data = get_api_render(job.job_id)
-        job.status = data.get("status", job.status)
-        job.progress = int(data.get("progress") or 0)
-        job.error = data.get("error")
+        job_pk = job.id
+        job_id = job.job_id
+
+        # Panggil API sebelum mengambil kunci database.
+        data = get_api_render(job_id)
+
+        # Kunci baris agar refund tidak diproses dua kali.
+        locked_job = (
+            RenderJob.query
+            .filter_by(id=job_pk)
+            .with_for_update()
+            .populate_existing()
+            .first()
+        )
+
+        if locked_job is None:
+            db.session.rollback()
+            return None
+
+        locked_job.status = data.get("status", locked_job.status)
+        locked_job.progress = int(data.get("progress") or 0)
+        locked_job.error = data.get("error")
+
         completed_raw = data.get("completedAt")
         if completed_raw:
-            completed_at = datetime.fromisoformat(completed_raw.replace("Z", "+00:00"))
+            completed_at = datetime.fromisoformat(
+                completed_raw.replace("Z", "+00:00")
+            )
             if completed_at.tzinfo is None:
                 completed_at = completed_at.replace(tzinfo=timezone.utc)
-            job.completed_at = completed_at
-            job.expires_at = completed_at + timedelta(hours=24)
+            locked_job.completed_at = completed_at
+            locked_job.expires_at = completed_at + timedelta(hours=24)
 
         video_url = data.get("videoUrl")
-        job.video_url = (
+        locked_job.video_url = (
             api_base_url() + video_url
             if video_url and video_url.startswith("/")
             else video_url
         )
 
-        if job.expires_at:
-            expiry = job.expires_at
+        if locked_job.expires_at:
+            expiry = locked_job.expires_at
             if expiry.tzinfo is None:
                 expiry = expiry.replace(tzinfo=timezone.utc)
-            now = datetime.now(timezone.utc)
-            if now >= expiry:
-                job.video_expired = True
-                job.video_key = None
-                job.video_url = None
 
-        if job.status == "failed":
-            job.quota_charged = False
+            if datetime.now(timezone.utc) >= expiry:
+                locked_job.video_expired = True
+                locked_job.video_key = None
+                locked_job.video_url = None
+
+        # Periksa kembali status quota setelah baris terkunci.
+        if locked_job.status == "failed" and locked_job.quota_charged:
+            if locked_job.quota_source == "credit":
+                account = (
+                    User.query
+                    .filter_by(id=locked_job.user_id)
+                    .with_for_update()
+                    .first()
+                )
+
+                if account is None:
+                    db.session.rollback()
+                    return None
+
+                account.render_credits = (
+                    account.render_credits or 0
+                ) + 1
+                add_log(
+                    locked_job,
+                    "Limit tambahan dikembalikan karena render gagal."
+                )
+
+            locked_job.quota_charged = False
 
         message = data.get("message")
         if message and (
-            not job.logs or job.logs[-1].message != message
+            not locked_job.logs
+            or locked_job.logs[-1].message != message
         ):
-            add_log(job, message)
+            add_log(locked_job, message)
 
-        job.updated_at = datetime.now(timezone.utc)
+        locked_job.updated_at = datetime.now(timezone.utc)
         db.session.commit()
         return data
+
     except Exception:
         db.session.rollback()
         return None

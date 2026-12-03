@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import base64, hashlib, hmac, json, struct, time
 import os
 import secrets
@@ -7,7 +7,7 @@ from flask_login import login_user, logout_user, login_required, current_user
 import requests
 from werkzeug.security import generate_password_hash, check_password_hash
 from .extensions import db, login_manager, limiter, oauth
-from .models import User, RenderJob, AuditLog, Notification, get_user
+from .models import User, RenderJob, AuditLog, Notification, EmailVerification, get_user
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -46,6 +46,54 @@ def _verify_totp(secret, code):
 def _admin_security():
     from .models import AdminSecurity
     return AdminSecurity.query.filter_by(user_id=current_user.id).first()
+
+
+def _utc_datetime(value):
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def send_verification_email(email_penerima, kode):
+    api_key = os.getenv("RESEND_API_KEY", "").strip()
+    if not api_key:
+        raise RuntimeError("RESEND_API_KEY belum dikonfigurasi.")
+
+    url = "https://api.resend.com/emails"
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    data = {
+        "from": "Kocheng App <noreply@kocheng.biz.id>",
+        "to": [email_penerima],
+        "subject": "Kode Verifikasi RemoRender",
+        "html": f"""
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;
+                    padding:28px;background:#111322;color:#f5f5ff;border-radius:14px">
+          <h2 style="color:#b9a1ff">Verifikasi Email RemoRender</h2>
+          <p>Gunakan kode berikut untuk menyelesaikan pendaftaran akun kamu.</p>
+          <div style="font-size:34px;font-weight:bold;letter-spacing:9px;
+                      padding:18px;background:#202039;text-align:center;
+                      border-radius:10px">{kode}</div>
+          <p>Kode berlaku selama <b>10 menit</b>.</p>
+          <p style="color:#a5a5b8;font-size:12px">
+            Jangan berikan kode ini kepada siapa pun. Jika kamu tidak merasa
+            mendaftar RemoRender, abaikan email ini.
+          </p>
+        </div>
+        """,
+    }
+
+    response = requests.post(url, headers=headers, json=data, timeout=20)
+    if response.status_code not in (200, 201, 202):
+        current_app.logger.error(
+            "Resend email failed: HTTP %s - %s",
+            response.status_code,
+            response.text[:300],
+        )
+        raise RuntimeError("Resend gagal mengirim email verifikasi.")
+    return True
 
 
 @auth_bp.before_app_request
@@ -182,25 +230,174 @@ def twofa_verify():
 @auth_bp.route("/register", methods=["GET", "POST"])
 @limiter.limit("10 per hour")
 def register():
-    if current_user.is_authenticated: return redirect(url_for("dashboard.index"))
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard.index"))
+
     if request.method == "POST":
-        name=request.form.get("name","").strip(); email=request.form.get("email","").strip().lower()
-        password=request.form.get("password","")
-        if not name or len(name)>80 or "@" not in email or len(password)<10:
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip().lower()
+        password = request.form.get("password", "")
+
+        if not name or len(name) > 80 or "@" not in email or len(password) < 10:
             flash("Lengkapi data. Password minimal 10 karakter.", "danger")
-        elif User.query.filter_by(email=email).first():
-            flash("Email sudah terdaftar.", "warning")
-        else:
-            user=User(name=name,email=email,password_hash=generate_password_hash(password),
-                role="user",status="active",daily_quota=3,bonus_quota=0)
-            db.session.add(user)
-            try:
-                db.session.commit(); login_user(user)
-                flash("Akun berhasil dibuat.", "success")
-                return redirect(url_for("dashboard.index"))
-            except Exception:
-                db.session.rollback(); flash("Gagal membuat akun. Coba lagi.", "danger")
+            return render_template("auth.html", mode="register")
+
+        if User.query.filter_by(email=email).first():
+            flash("Email sudah terdaftar. Silakan login.", "warning")
+            return redirect(url_for("auth.login"))
+
+        pending = EmailVerification.query.filter_by(email=email).first()
+        now = datetime.now(timezone.utc)
+
+        if pending and (now - _utc_datetime(pending.last_sent_at)).total_seconds() < 60:
+            session["pending_verification_email"] = email
+            flash("Kode verifikasi sudah dikirim. Periksa email kamu.", "info")
+            return redirect(url_for("auth.verify_email"))
+
+        code = str(secrets.randbelow(1000000)).zfill(6)
+
+        if pending is None:
+            pending = EmailVerification(email=email)
+
+        pending.name = name
+        pending.password_hash = generate_password_hash(password)
+        pending.code_hash = generate_password_hash(code)
+        pending.expires_at = now + timedelta(minutes=10)
+        pending.attempts = 0
+        pending.last_sent_at = now
+
+        db.session.add(pending)
+
+        try:
+            send_verification_email(email, code)
+            db.session.commit()
+            session["pending_verification_email"] = email
+            flash("Kode verifikasi telah dikirim ke email kamu.", "success")
+            return redirect(url_for("auth.verify_email"))
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Registration verification email failed")
+            flash(
+                "Email verifikasi gagal dikirim. Periksa konfigurasi Resend atau coba lagi.",
+                "danger",
+            )
+
     return render_template("auth.html", mode="register")
+
+
+@auth_bp.route("/verify-email", methods=["GET", "POST"])
+@limiter.limit("10 per hour")
+def verify_email():
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard.index"))
+
+    email = session.get("pending_verification_email")
+    if not email:
+        flash("Silakan mulai pendaftaran terlebih dahulu.", "warning")
+        return redirect(url_for("auth.register"))
+
+    pending_query = EmailVerification.query.filter_by(email=email)
+    if request.method == "POST":
+        pending_query = pending_query.with_for_update().populate_existing()
+
+    pending = pending_query.first()
+    if not pending:
+        session.pop("pending_verification_email", None)
+        flash("Data verifikasi tidak ditemukan. Silakan daftar kembali.", "warning")
+        return redirect(url_for("auth.register"))
+
+    if request.method == "POST":
+        now = datetime.now(timezone.utc)
+
+        if _utc_datetime(pending.expires_at) <= now:
+            flash("Kode sudah kedaluwarsa. Kirim kode baru.", "warning")
+            return render_template("auth.html", mode="verify", email=email)
+
+        if pending.attempts >= 5:
+            flash("Batas percobaan habis. Kirim kode baru.", "danger")
+            return render_template("auth.html", mode="verify", email=email)
+
+        code = request.form.get("code", "").strip()
+
+        if not code.isdigit() or len(code) != 6 or not check_password_hash(
+            pending.code_hash, code
+        ):
+            pending.attempts += 1
+            db.session.commit()
+            flash("Kode verifikasi salah.", "danger")
+            return render_template("auth.html", mode="verify", email=email)
+
+        if User.query.filter_by(email=email).first():
+            db.session.delete(pending)
+            db.session.commit()
+            session.pop("pending_verification_email", None)
+            flash("Email sudah terdaftar. Silakan login.", "warning")
+            return redirect(url_for("auth.login"))
+
+        user = User(
+            name=pending.name,
+            email=pending.email,
+            password_hash=pending.password_hash,
+            role="user",
+            status="active",
+            daily_quota=3,
+            bonus_quota=0,
+        )
+
+        try:
+            db.session.add(user)
+            db.session.delete(pending)
+            db.session.commit()
+            session.pop("pending_verification_email", None)
+            login_user(user)
+            flash("Email berhasil diverifikasi. Akun berhasil dibuat.", "success")
+            return redirect(url_for("dashboard.index"))
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Verified account creation failed")
+            flash("Pembuatan akun gagal. Silakan coba lagi.", "danger")
+
+    return render_template("auth.html", mode="verify", email=email)
+
+
+@auth_bp.route("/register/resend-code", methods=["POST"])
+@limiter.limit("5 per hour")
+def resend_verification_code():
+    email = session.get("pending_verification_email")
+    if not email:
+        flash("Sesi pendaftaran tidak ditemukan.", "warning")
+        return redirect(url_for("auth.register"))
+
+    pending = EmailVerification.query.filter_by(email=email).first()
+    if not pending:
+        session.pop("pending_verification_email", None)
+        flash("Data pendaftaran tidak ditemukan.", "warning")
+        return redirect(url_for("auth.register"))
+
+    now = datetime.now(timezone.utc)
+    elapsed = (now - _utc_datetime(pending.last_sent_at)).total_seconds()
+
+    if elapsed < 60:
+        flash("Tunggu 60 detik sebelum meminta kode baru.", "warning")
+        return redirect(url_for("auth.verify_email"))
+
+    code = str(secrets.randbelow(1000000)).zfill(6)
+    pending.code_hash = generate_password_hash(code)
+    pending.expires_at = now + timedelta(minutes=10)
+    pending.attempts = 0
+    pending.last_sent_at = now
+
+    try:
+        send_verification_email(email, code)
+        db.session.commit()
+        flash("Kode verifikasi baru berhasil dikirim.", "success")
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Resend verification email failed")
+        flash("Gagal mengirim kode baru. Coba lagi nanti.", "danger")
+
+    return redirect(url_for("auth.verify_email"))
+
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 @limiter.limit("15 per hour")
@@ -226,11 +423,12 @@ def logout():
 def change_password():
     if request.method=="POST":
         old=request.form.get("old_password",""); new=request.form.get("new_password","")
-        if not check_password_hash(current_user.password_hash,old):
+        if current_user.has_local_password and not check_password_hash(current_user.password_hash,old):
             flash("Password lama tidak cocok.","danger")
         elif len(new)<12: flash("Password baru minimal 12 karakter.","danger")
         else:
             current_user.password_hash=generate_password_hash(new)
+            current_user.has_local_password=True
             current_user.must_change_password=False
             current_user.updated_at=datetime.now(timezone.utc)
             db.session.commit(); flash("Password berhasil diperbarui.","success")
@@ -283,6 +481,7 @@ def google_callback():
                 name=name,
                 email=email,
                 password_hash=generate_password_hash(secrets.token_urlsafe(48)),
+                has_local_password=False,
                 role="user",
                 status="active",
                 daily_quota=3,

@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}AFK & Coins - RemoRender{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <div class="eyebrow">REWARD CENTER</div>
+    <h1>AFK & Coins</h1>
+    <p class="muted">Tunggu 60 detik untuk mendapatkan koin.</p>
+  </div>
+  <span class="pill">◈ {{ current_user.coin_balance }} COINS</span>
+</div>
+
+<div class="stats">
+  <div class="stat"><span>Saldo koin</span><strong>{{ current_user.coin_balance }}</strong></div>
+  <div class="stat"><span>Limit tambahan</span><strong>{{ current_user.render_credits }}</strong></div>
+  <div class="stat"><span>Durasi AFK</span><strong>60 <small>detik</small></strong></div>
+</div>
+
+<section class="panel">
+  <h2>Sesi AFK</h2>
+  {% if active_session %}
+    <p class="muted">Sesi sedang berlangsung.</p>
+    <div id="afk-timer" style="font-size:2.5rem;font-weight:800;margin:18px 0">60</div>
+    <div class="upload">
+      <div id="afk-progress" style="height:8px;width:0%;background:var(--accent,#8b7cff);border-radius:20px"></div>
+    </div>
+    <form method="post" action="{{ url_for('economy.claim_afk') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="session_id" value="{{ active_session.id }}">
+      <button class="primary" id="claim-button" type="submit" disabled>Klaim Koin</button>
+    </form>
+    <script>
+    (() => {
+      const started = new Date("{{ active_session.started_at.isoformat() }}").getTime();
+      const duration = {{ afk_seconds }} * 1000;
+      const timer = document.getElementById("afk-timer");
+      const progress = document.getElementById("afk-progress");
+      const button = document.getElementById("claim-button");
+      function update() {
+        const elapsed = Math.max(0, Date.now() - started);
+        const remaining = Math.max(0, Math.ceil((duration - elapsed) / 1000));
+        timer.textContent = remaining;
+        progress.style.width = Math.min(100, elapsed / duration * 100) + "%";
+        button.disabled = remaining > 0;
+        button.textContent = remaining > 0 ? "Tunggu " + remaining + " detik..." : "Klaim Koin";
+        if (remaining > 0) setTimeout(update, 250);
+      }
+      update();
+    })();
+    </script>
+  {% else %}
+    <p class="muted">Timer hanya dimulai setelah tombol ditekan.</p>
+    <form method="post" action="{{ url_for('economy.start_afk') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="primary" type="submit">▶ Mulai AFK</button>
+    </form>
+  {% endif %}
+  <p class="muted">Hadiah acak: 1, 2, 3, 5, atau 8 koin.</p>
+</section>
+
+<section class="panel">
+  <h2>Tukar koin menjadi limit</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Limit</th><th>Harga</th><th></th></tr></thead>
+      <tbody>
+      {% for amount, price in prices.items() %}
+        <tr>
+          <td>{{ amount }} limit</td>
+          <td>{{ price }} koin</td>
+          <td>
+            <form method="post" action="{{ url_for('economy.redeem') }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="hidden" name="amount" value="{{ amount }}">
+              <button class="secondary" type="submit"
+                {% if current_user.coin_balance < price %}disabled{% endif %}>Tukar</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Riwayat koin</h2>
+  {% if transactions %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Waktu</th><th>Keterangan</th><th>Jumlah</th></tr></thead>
+      <tbody>
+      {% for tx in transactions %}
+        <tr>
+          <td>{{ tx.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+          <td>{{ tx.reason }}</td>
+          <td>{{ "%+d"|format(tx.amount) }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Belum ada transaksi koin.</p>
+  {% endif %}
+</section>
+{% endblock %}

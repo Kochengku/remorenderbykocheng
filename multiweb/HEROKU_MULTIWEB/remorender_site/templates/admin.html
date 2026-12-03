@@ -29,17 +29,34 @@
   <h2>Pengguna</h2>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>Email</th><th>Role</th><th>Daily quota</th><th>Bonus</th><th>Status</th><th>Action</th></tr></thead>
+      <thead><tr><th>Email</th><th>Role</th><th>Daily quota</th><th>Bonus</th><th>Koin (saldo dan perubahan)</th><th>Limit kredit (saldo dan perubahan)</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>
       {% for u in users %}
         <tr>
           <td>{{ u.email }}{% if u.email|lower == primary_email %}<br><span class="muted">Protected primary admin</span>{% endif %}</td>
           <td>{{ u.role }}</td>
           {% if u.email|lower == primary_email or (u.is_admin and current_user.role != "superadmin") %}
-            <td>{{ u.daily_quota }}</td><td>{{ u.bonus_quota }}</td><td>{{ u.status }}</td><td><span class="muted">Protected</span></td>
+            <td>{{ u.daily_quota }}</td>
+            <td>{{ u.bonus_quota }}</td>
+            <td>{{ u.coin_balance }}</td>
+            <td>{{ u.render_credits }}</td>
+            <td>{{ u.status }}</td>
+            <td><span class="muted">Protected</span></td>
           {% else %}
             <td><input form="user-form-{{ u.id }}" class="small-input" type="number" name="daily_quota" value="{{ u.daily_quota }}" min="0" max="100"></td>
             <td><input form="user-form-{{ u.id }}" class="small-input" type="number" name="bonus_quota" value="{{ u.bonus_quota }}" min="0" max="1000"></td>
+            <td>
+              <span class="muted">Saldo: {{ u.coin_balance }}</span><br>
+              <input form="economy-form-{{ u.id }}" class="small-input" type="number"
+                     name="coin_delta" value="0" min="-100000" max="100000"
+                     title="Positif untuk menambah, negatif untuk mengurangi koin">
+            </td>
+            <td>
+              <span class="muted">Saldo: {{ u.render_credits }}</span><br>
+              <input form="economy-form-{{ u.id }}" class="small-input" type="number"
+                     name="credit_delta" value="0" min="-100000" max="100000"
+                     title="Positif untuk menambah, negatif untuk mengurangi limit">
+            </td>
             <td>
               <select form="user-form-{{ u.id }}" name="status">
                 <option value="active" {% if u.status == "active" %}selected{% endif %}>active</option>
@@ -50,6 +67,10 @@
               <form id="user-form-{{ u.id }}" method="post" action="{{ url_for('admin.update_user', user_id=u.id) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button class="secondary" type="submit">Save</button>
+              </form>
+              <form id="economy-form-{{ u.id }}" method="post" action="{{ url_for('admin.update_user_economy', user_id=u.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="secondary" type="submit">Update saldo</button>
               </form>
             </td>
           {% endif %}

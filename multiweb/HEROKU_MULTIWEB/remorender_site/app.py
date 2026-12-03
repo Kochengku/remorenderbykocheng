@@ -1,12 +1,48 @@
 import os
 from datetime import datetime, timezone
 from dotenv import load_dotenv
+from sqlalchemy import inspect, text
 load_dotenv("/var/www/remo/.env", override=False)
 from flask import Flask, render_template
 from .config import Config
 from .extensions import db, login_manager, csrf, limiter, oauth
 
 def utcnow(): return datetime.now(timezone.utc)
+
+
+def ensure_schema_extensions():
+    """Tambah kolom baru secara idempotent tanpa menghapus data lama."""
+    additions = {
+        "remorender_users": {
+            "bio": "TEXT NOT NULL DEFAULT ''",
+            "coin_balance": "INTEGER NOT NULL DEFAULT 0",
+            "render_credits": "INTEGER NOT NULL DEFAULT 0",
+            "has_local_password": "BOOLEAN NOT NULL DEFAULT TRUE",
+        },
+        "remorender_jobs": {
+            "quota_source": "VARCHAR(20) NOT NULL DEFAULT 'daily'",
+        },
+    }
+
+    inspector = inspect(db.engine)
+    existing_tables = set(inspector.get_table_names())
+
+    for table, columns in additions.items():
+        if table not in existing_tables:
+            continue
+
+        existing_columns = {
+            column["name"] for column in inspector.get_columns(table)
+        }
+
+        for column, definition in columns.items():
+            if column not in existing_columns:
+                db.session.execute(text(
+                    f'ALTER TABLE "{table}" ADD COLUMN "{column}" {definition}'
+                ))
+
+    db.session.commit()
+
 
 def create_app():
     app=Flask(__name__); app.config.from_object(Config)
@@ -27,8 +63,10 @@ def create_app():
     from .dashboard import dashboard_bp
     from .admin import admin_bp
     from .worker import worker_bp
+    from .economy import economy_bp
     app.register_blueprint(auth_bp); app.register_blueprint(dashboard_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(economy_bp)
     csrf.exempt(worker_bp)
     app.register_blueprint(worker_bp,url_prefix="/api/worker")
     @app.context_processor
@@ -38,7 +76,8 @@ def create_app():
     @app.errorhandler(404)
     def not_found(_): return render_template("error.html",code=404,message="Halaman tidak ditemukan."),404
     with app.app_context():
-        db.create_all()  # Semua model memakai prefix remorender_; tabel lama tidak disentuh.
+        db.create_all()  # Membuat tabel baru tanpa menghapus tabel lama.
+        ensure_schema_extensions()
         bootstrap_admin()
     return app
 
