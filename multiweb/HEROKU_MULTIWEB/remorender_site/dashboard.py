@@ -1,4 +1,4 @@
-import os, uuid
+import os, uuid, json, stat, zipfile
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
@@ -9,6 +9,93 @@ from .services import create_api_render, refresh_render_job, queue_position, aud
 
 dashboard_bp=Blueprint("dashboard",__name__)
 def day_key(): return datetime.now(ZoneInfo(os.getenv("TIMEZONE","Asia/Jakarta"))).date().isoformat()
+
+
+def validate_remotion_zip(file_storage):
+    MAX_FILES = 3000
+    MAX_FILE_SIZE = 100 * 1024 * 1024
+    MAX_TOTAL_SIZE = 500 * 1024 * 1024
+
+    stream = file_storage.stream
+
+    try:
+        stream.seek(0)
+
+        with zipfile.ZipFile(stream, "r") as archive:
+            entries = archive.infolist()
+
+            if not entries or len(entries) > MAX_FILES:
+                raise ValueError("Jumlah file ZIP tidak valid.")
+
+            total_size = 0
+            package_info = None
+
+            for info in entries:
+                name = info.filename
+
+                if (
+                    not name
+                    or name.startswith("/")
+                    or "\\" in name
+                    or any(part in ("", ".", "..") for part in name.rstrip("/").split("/"))
+                ):
+                    raise ValueError("ZIP memiliki path file yang tidak aman.")
+
+                if info.flag_bits & 0x1:
+                    raise ValueError("ZIP terenkripsi tidak didukung.")
+
+                mode = info.external_attr >> 16
+                file_type = stat.S_IFMT(mode)
+
+                if file_type not in (0, stat.S_IFREG, stat.S_IFDIR):
+                    raise ValueError("ZIP mengandung tipe file yang tidak diizinkan.")
+
+                if info.is_dir():
+                    continue
+
+                if info.file_size > MAX_FILE_SIZE:
+                    raise ValueError("Ada file ZIP yang melebihi batas 100 MB.")
+
+                total_size += info.file_size
+                if total_size > MAX_TOTAL_SIZE:
+                    raise ValueError("Ukuran total proyek melebihi 500 MB.")
+
+                if (
+                    info.file_size > 10 * 1024 * 1024
+                    and info.file_size / max(info.compress_size, 1) > 250
+                ):
+                    raise ValueError("ZIP memiliki rasio kompresi yang mencurigakan.")
+
+                if name == "package.json":
+                    package_info = info
+
+            if package_info is None:
+                raise ValueError("package.json harus berada di root ZIP.")
+
+            try:
+                package_data = json.loads(
+                    archive.read(package_info).decode("utf-8")
+                )
+            except Exception:
+                raise ValueError("package.json tidak valid.")
+
+            dependencies = package_data.get("dependencies", {})
+            if (
+                not isinstance(package_data, dict)
+                or not isinstance(dependencies, dict)
+                or not dependencies.get("remotion")
+            ):
+                raise ValueError(
+                    "Proyek harus memiliki dependency remotion di package.json."
+                )
+
+        return True
+
+    except zipfile.BadZipFile:
+        raise ValueError("File bukan ZIP yang valid atau arsip rusak.")
+    finally:
+        stream.seek(0)
+
 
 @dashboard_bp.route("/")
 def index():
@@ -49,6 +136,12 @@ def create_render():
 
     if not f or not f.filename.lower().endswith(".zip"):
         flash("Upload file ZIP project Remotion.", "danger")
+        return redirect(url_for("dashboard.index"))
+
+    try:
+        validate_remotion_zip(f)
+    except ValueError as validation_error:
+        flash(str(validation_error), "danger")
         return redirect(url_for("dashboard.index"))
 
     try:

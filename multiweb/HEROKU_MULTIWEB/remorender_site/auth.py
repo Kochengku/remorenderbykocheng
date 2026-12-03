@@ -8,6 +8,7 @@ import requests
 from werkzeug.security import generate_password_hash, check_password_hash
 from .extensions import db, login_manager, limiter, oauth
 from .models import User, RenderJob, AuditLog, Notification, EmailVerification, get_user
+from .coin_backup import sync_user_coin_from_github
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -350,6 +351,7 @@ def verify_email():
             db.session.commit()
             session.pop("pending_verification_email", None)
             login_user(user)
+            sync_user_coin_from_github(user.id)
             flash("Email berhasil diverifikasi. Akun berhasil dibuat.", "success")
             return redirect(url_for("dashboard.index"))
         except Exception:
@@ -408,6 +410,7 @@ def login():
         user=User.query.filter_by(email=email).first()
         if user and user.status=="active" and check_password_hash(user.password_hash,request.form.get("password","")):
             login_user(user)
+            sync_user_coin_from_github(user.id)
             session.pop("primary_admin_2fa_verified", None)
             return redirect(url_for("auth.change_password") if user.must_change_password else (url_for("auth.twofa_setup") if _is_primary_admin(user) else url_for("dashboard.index")))
         flash("Email atau password salah, atau akun dinonaktifkan.", "danger")
@@ -491,6 +494,7 @@ def google_callback():
             db.session.commit()
 
         login_user(user)
+        sync_user_coin_from_github(user.id)
         session.pop("primary_admin_2fa_verified", None)
         flash("Berhasil masuk menggunakan Google.", "success")
         return redirect(

@@ -64,9 +64,12 @@ def create_app():
     from .admin import admin_bp
     from .worker import worker_bp
     from .economy import economy_bp
+    from .coin_backup import coin_backup_bp
     app.register_blueprint(auth_bp); app.register_blueprint(dashboard_bp)
     app.register_blueprint(admin_bp)
     app.register_blueprint(economy_bp)
+    csrf.exempt(coin_backup_bp)
+    app.register_blueprint(coin_backup_bp)
     csrf.exempt(worker_bp)
     app.register_blueprint(worker_bp,url_prefix="/api/worker")
     @app.context_processor
