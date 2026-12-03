@@ -6,7 +6,92 @@
 <div class="stat"><span>Concurrent limit</span><strong>5 <small>global</small></strong></div>
 </div>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">NEW RENDER</div><h2>Upload project</h2></div><span class="muted">ZIP · Maksimal 100 MB</span></div>
-<form method="post" action="/renders" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="upload"><input type="file" name="project" accept=".zip,application/zip" required><p class="muted">Pilih ZIP project Remotion kamu.</p></div><label>Composition ID</label><input name="compositionId" value="" placeholder="Kosongkan untuk otomatis memilih composition" ><button class="primary">Start rendering ↗</button></form></section>
+<form method="post" action="/renders" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="upload"><input type="file" name="project" accept=".zip,application/zip" required><p class="muted">Pilih ZIP project Remotion kamu.</p></div><label>Composition ID</label><input name="compositionId" value="" placeholder="Kosongkan untuk otomatis memilih composition" ><button class="primary">Start rendering ↗</button></form>
+<div class="panel" style="margin-top:18px">
+  <div class="eyebrow">PANDUAN UPLOAD</div>
+  <h3>Persyaratan ZIP Remotion</h3>
+  <p class="muted">Agar project tidak ditolak, pastikan hal berikut:</p>
+  <ol>
+    <li>File harus berupa ZIP project Remotion, bukan MP4 hasil render.</li>
+    <li><b>package.json harus berada langsung di root ZIP</b>, bukan di dalam folder pembungkus.</li>
+    <li>package.json harus berupa JSON valid dan memiliki dependency <b>remotion</b>.</li>
+    <li>Sertakan source code, entry point, konfigurasi, dan seluruh aset audio, gambar, serta video yang digunakan.</li>
+    <li>Jangan menggunakan path file dari komputer lokal yang tidak ikut dimasukkan ke ZIP.</li>
+  </ol>
+
+  <p><b>Contoh struktur ZIP yang benar:</b></p>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere">project.zip
+├── package.json
+├── remotion.config.ts
+├── tsconfig.json
+├── src/
+│   └── index.tsx
+└── public/
+    ├── audio.mp3
+    └── gambar.png</pre>
+
+  <details>
+    <summary style="cursor:pointer;font-weight:600">ZIP ditolak? Apa yang harus dilakukan?</summary>
+    <ol>
+      <li>Buka ZIP dan periksa apakah package.json terlihat langsung.</li>
+      <li>Jika hanya terlihat satu folder, ZIP ulang isi folder tersebut, bukan folder pembungkusnya.</li>
+      <li>Jika package.json tidak ada atau dependency Remotion tidak tersedia, minta AI memperbaiki seluruh project.</li>
+      <li>Jika masih ditolak, berikan pesan error lengkap dan file ZIP kepada AI agar diperiksa.</li>
+    </ol>
+    <p class="muted">Jangan hanya mengganti ekstensi file menjadi .zip. Arsip harus benar-benar ZIP yang valid.</p>
+  </details>
+
+  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:16px">
+    <b>Prompt AI untuk membuat ZIP Remotion</b>
+    <button type="button" class="primary" onclick="copyRemotionPrompt()">Salin Prompt AI</button>
+  </div>
+
+  <textarea id="remotionAiPrompt" readonly rows="14" style="width:100%;margin-top:10px;resize:vertical">Buat project video menggunakan Remotion 4 yang siap diunggah dan dirender oleh website RemoRender. Hasil akhir wajib berupa satu file ZIP project lengkap yang bisa diunduh, bukan MP4, bukan screenshot, dan bukan sekadar potongan kode.
+
+SYARAT WAJIB:
+1. package.json harus berada langsung di root ZIP. Jangan masukkan semua file ke dalam folder pembungkus.
+2. package.json harus berupa JSON valid UTF-8 dan mencantumkan dependency remotion versi 4 yang kompatibel.
+3. Sertakan seluruh source code, konfigurasi Remotion, TypeScript bila digunakan, dan entry point yang mendaftarkan Root menggunakan registerRoot.
+4. Buat komposisi video menggunakan Composition dengan ID yang jelas. Beritahu saya Composition ID yang harus diisi saat upload.
+5. Sertakan seluruh aset yang digunakan: audio, gambar, video, dan font lokal. Jangan gunakan file dari path komputer lokal.
+6. Gunakan staticFile untuk mengakses aset di folder public. Pastikan semua nama dan path aset benar-benar cocok.
+7. Pastikan FPS, durasi, resolusi, import, sintaks TSX/JSX, dan konfigurasi Remotion valid.
+8. Jangan menggunakan import ke file yang tidak disertakan. Jangan membuat aset palsu atau file placeholder yang menyebabkan render gagal.
+9. Periksa semua file dan pastikan project dapat di-install serta dirender menggunakan Remotion 4.
+10. Sertakan README yang menjelaskan cara menjalankan project dan Composition ID.
+
+STRUKTUR ZIP: package.json, konfigurasi Remotion, tsconfig.json bila diperlukan, folder src untuk source code, dan folder public untuk aset. Semuanya harus berada langsung di root ZIP.
+
+Sebelum menyerahkan hasil, periksa ulang ZIP, JSON, dependency, entry point, dan seluruh aset. Perbaiki semua masalah terlebih dahulu. Berikan satu ZIP final yang lengkap dan siap diunggah ke RemoRender.
+
+IDE VIDEO / NASKAH / DURASI / GAYA VISUAL:
+[TULIS KONSEP VIDEO KAMU DI SINI]</textarea>
+  <p class="muted">Ganti bagian ide video dengan konsep yang diinginkan. Minta AI memberikan ZIP final yang bisa diunduh.</p>
+</div>
+
+<script>
+function copyRemotionPrompt() {
+  const field = document.getElementById("remotionAiPrompt");
+  if (!field) return;
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(field.value).then(
+      () => alert("Prompt AI berhasil disalin."),
+      () => {
+        document.execCommand("copy");
+        alert("Prompt disalin.");
+      }
+    );
+  } else {
+    document.execCommand("copy");
+    alert("Prompt disalin.");
+  }
+}
+</script>
+</section>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">ACTIVITY</div><h2>Render history</h2></div></div>
 {% if jobs %}<div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Status</th><th>Progress</th><th>Created</th><th></th></tr></thead><tbody>{% for j in jobs %}<tr data-job-id="{{ j.job_id }}"><td class="mono">{{ j.job_id[:8] }}…</td><td><span class="status {{ j.status }} job-status">{{ j.status }}</span></td><td><span class="job-progress">{{ j.progress or 0 }}%</span></td><td>{{ j.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td><a href="/renders/{{ j.job_id }}">Details →</a></td></tr>{% endfor %}</tbody></table></div>{% else %}<p class="empty">Belum ada render. Upload project pertama kamu.</p>{% endif %}</section>
 <script>

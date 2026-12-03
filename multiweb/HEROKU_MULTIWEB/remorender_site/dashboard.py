@@ -73,17 +73,29 @@ def validate_remotion_zip(file_storage):
                 raise ValueError("package.json harus berada di root ZIP.")
 
             try:
-                package_data = json.loads(
-                    archive.read(package_info).decode("utf-8")
+                package_raw = archive.read(package_info)
+                package_text = package_raw.decode("utf-8-sig")
+                package_data = json.loads(package_text)
+            except Exception as e:
+                raise ValueError(
+                    f"Gagal membaca package.json: {type(e).__name__}: {str(e)[:180]}"
                 )
-            except Exception:
-                raise ValueError("package.json tidak valid.")
+
+            if not isinstance(package_data, dict):
+                raise ValueError("Isi package.json harus berupa JSON object.")
 
             dependencies = package_data.get("dependencies", {})
+            dev_dependencies = package_data.get("devDependencies", {})
+
+            if not isinstance(dependencies, dict):
+                raise ValueError("Bagian dependencies package.json tidak valid.")
+
+            if not isinstance(dev_dependencies, dict):
+                raise ValueError("Bagian devDependencies package.json tidak valid.")
+
             if (
-                not isinstance(package_data, dict)
-                or not isinstance(dependencies, dict)
-                or not dependencies.get("remotion")
+                not dependencies.get("remotion")
+                and not dev_dependencies.get("remotion")
             ):
                 raise ValueError(
                     "Proyek harus memiliki dependency remotion di package.json."
