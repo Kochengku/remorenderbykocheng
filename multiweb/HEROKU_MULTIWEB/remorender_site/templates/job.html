@@ -1,10 +1,46 @@
-{% extends "base.html" %}{% block content %}<div class="page-head"><div><div class="eyebrow">RENDER JOB</div><h1>{{ job.job_id }}</h1><p class="muted">Dibuat {{ job.created_at.strftime('%d %B %Y %H:%M UTC') }}</p></div><span class="status {{ job.status }}">{{ job.status }}</span></div>
-<section class="panel"><div class="section-title"><h2>Progress</h2><strong id="progress">{{ job.get('progress',0) }}%</strong></div><div class="progress"><span id="bar" style="width:{{ job.get('progress',0) }}%"></span></div><p class="muted">Posisi antrean: {{ queue.position if queue else '—' }} · Worker aktif: {{ queue.active if queue else '—' }}/5</p>
-<div id="logs" class="logs">{% for l in job.get('logs',[]) %}<p><time>{{ l.at.strftime('%H:%M:%S') }}</time> {{ l.message }}</p>{% endfor %}</div>
-{% if job.get('video_url') %}<a class="primary inline" href="{{ job.video_url }}" target="_blank" rel="noopener">Open rendered video ↗</a>{% endif %}
-{% if job.get('error') %}<p class="flash danger">{{ job.error }}</p>{% endif %}</section>
+{% extends "base.html" %}
+{% block title %}Render {{ job.job_id[:8] }} · RemoRender{% endblock %}
+{% block content %}
+<div class="page-head"><div><div class="eyebrow">RENDER JOB</div><h1>{{ job.job_id }}</h1><p class="muted">Dibuat {{ job.created_at.strftime('%d %B %Y %H:%M UTC') }}</p></div><span id="job-status" class="status {{ job.status }}">{{ job.status }}</span></div>
+<section class="panel">
+<div class="section-title"><h2>Progress</h2><strong id="progress">{{ job.progress }}%</strong></div>
+<div class="progress"><span id="bar" style="width:{{ job.progress }}%"></span></div>
+<p class="muted">Posisi antrean: {{ queue.position if queue else '—' }} · Worker aktif: {{ queue.active if queue else '—' }}/5</p>
+<div id="logs" class="logs">{% for l in job.logs %}<p><time>{{ l.at.strftime('%H:%M:%S') }}</time> {{ l.message }}</p>{% endfor %}</div>
+{% if job.video_url and not job.video_expired %}
+<div class="video-result" id="video-result">
+<div class="eyebrow">RENDER COMPLETED</div><h2>Video kamu sudah siap.</h2>
+<video id="render-video" controls playsinline preload="metadata"><source src="{{ job.video_url }}" type="video/mp4">Browser kamu tidak mendukung pemutar video.</video>
+<div class="video-actions"><a class="primary" href="{{ job.video_url }}" download="remorender-{{ job.job_id }}.mp4">↓ Download MP4</a><span class="muted" id="expiry-text">{% if job.expires_at %}Tersedia sampai {{ job.expires_at.strftime('%d %b %Y %H:%M UTC') }}{% endif %}</span></div>
+</div>
+{% elif job.video_expired %}
+<div class="flash warning">Video sudah kedaluwarsa. File hasil render dihapus otomatis setelah 24 jam.</div>
+{% endif %}
+<div id="expired-message" class="flash warning" hidden>Video sudah kedaluwarsa. File hasil render dihapus otomatis setelah 24 jam.</div>
+{% if job.error %}<p class="flash danger">{{ job.error }}</p>{% endif %}
+</section>
 <script>
 const id={{ job.job_id|tojson }};
-async function refresh(){try{const r=await fetch('/api/renders/'+id);if(!r.ok)return;const d=await r.json();document.getElementById('progress').textContent=d.progress+'%';document.getElementById('bar').style.width=d.progress+'%';document.title=d.status+' · RemoRender';const box=document.getElementById('logs');box.innerHTML='';for(const l of d.logs||[]){const p=document.createElement('p'),t=document.createElement('time');t.textContent=new Date(l.at).toLocaleTimeString();p.append(t,document.createTextNode(' '+l.message));box.append(p);}if(d.video_url||['completed','failed'].includes(d.status)){location.reload();return;}}catch(e){}}
-setInterval(refresh,2500);
-</script>{% endblock %}
+async function refresh(){
+ try {
+  const r=await fetch('/api/renders/'+id);
+  if(!r.ok)return;
+  const d=await r.json();
+  document.getElementById('progress').textContent=d.progress+'%';
+  document.getElementById('bar').style.width=d.progress+'%';
+  document.getElementById('job-status').textContent=d.status;
+  document.getElementById('job-status').className='status '+d.status;
+  document.title=d.status+' · RemoRender';
+  const box=document.getElementById('logs');box.innerHTML='';
+  for(const l of d.logs||[]){const p=document.createElement('p'),t=document.createElement('time');t.textContent=new Date(l.at).toLocaleTimeString();p.append(t,document.createTextNode(' '+l.message));box.append(p);}
+  if(d.video_expired){
+   const old=document.getElementById('video-result');if(old)old.remove();
+   document.getElementById('expired-message').hidden=false;
+  } else if(d.video_url&&!document.getElementById('video-result')) {
+   location.reload();
+  }
+ } catch(e){}
+}
+setInterval(refresh,5000);
+</script>
+{% endblock %}

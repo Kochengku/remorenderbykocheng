@@ -11,8 +11,9 @@ dashboard_bp=Blueprint("dashboard",__name__)
 def day_key(): return datetime.now(ZoneInfo(os.getenv("TIMEZONE","Asia/Jakarta"))).date().isoformat()
 
 @dashboard_bp.route("/")
-@login_required
 def index():
+    if not current_user.is_authenticated:
+        return render_template("landing.html")
     if current_user.must_change_password: return redirect(url_for("auth.change_password"))
     today=day_key()
     used=RenderJob.query.filter_by(user_id=current_user.id,quota_day=today,quota_charged=True).count()
@@ -61,7 +62,7 @@ def create_render():
             quota_day=today,
             quota_charged=True,
             retry_count=0,
-            expires_at=now + timedelta(hours=24),
+            expires_at=None,
         )
         job.logs.append(
             JobLog(message="Job berhasil didaftarkan ke antrean API render.")
@@ -108,5 +109,7 @@ def job_status(job_id):
         "progress": job.progress,
         "logs": logs,
         "video_url": job.video_url,
+        "video_expired": job.video_expired,
+        "expires_at": job.expires_at.isoformat() if job.expires_at else None,
         "error": job.error,
     })

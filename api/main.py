@@ -121,7 +121,7 @@ def get_render(job_id: str, db: Session = Depends(get_db)):
         **queue,
         "progress": job.progress,
         "message": job.message,
-        "videoUrl": f"/api/renders/{job.id}/video" if job.status == "completed" else None,
+        "videoUrl": f"/api/renders/{job.id}/video" if job.status == "completed" and job.video_key else None,
         "error": job.error,
         "compositionId": job.composition_id,
         "createdAt": job.created_at.isoformat() if job.created_at else None,

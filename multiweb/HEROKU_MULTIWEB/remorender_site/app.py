@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 load_dotenv("/var/www/remo/.env", override=False)
 from flask import Flask, render_template
 from .config import Config
-from .extensions import db, login_manager, csrf, limiter
+from .extensions import db, login_manager, csrf, limiter, oauth
 
 def utcnow(): return datetime.now(timezone.utc)
 
@@ -13,6 +13,15 @@ def create_app():
     if not app.config["SQLALCHEMY_DATABASE_URI"]:
         raise RuntimeError("DATABASE_URL belum diatur. Isi URL Heroku Postgres di .env.")
     db.init_app(app); login_manager.init_app(app); csrf.init_app(app); limiter.init_app(app)
+    if app.config["GOOGLE_OAUTH_ENABLED"]:
+        oauth.init_app(app)
+        oauth.register(
+            name="google",
+            server_metadata_url="https://accounts.google.com/.well-known/openid-configuration",
+            client_id=app.config["GOOGLE_CLIENT_ID"],
+            client_secret=app.config["GOOGLE_CLIENT_SECRET"],
+            client_kwargs={"scope": "openid email profile"},
+        )
     login_manager.login_view="auth.login"; login_manager.login_message_category="warning"
     from .auth import auth_bp
     from .dashboard import dashboard_bp
@@ -23,7 +32,7 @@ def create_app():
     csrf.exempt(worker_bp)
     app.register_blueprint(worker_bp,url_prefix="/api/worker")
     @app.context_processor
-    def inject_globals(): return {"utcnow":utcnow}
+    def inject_globals(): return {"utcnow":utcnow, "google_oauth_enabled": app.config["GOOGLE_OAUTH_ENABLED"]}
     @app.errorhandler(413)
     def too_large(_): return render_template("error.html",code=413,message="File ZIP melebihi batas 100 MB."),413
     @app.errorhandler(404)

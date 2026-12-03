@@ -13,6 +13,9 @@ def normalize_database_url(url):
 
 class Config:
     SECRET_KEY = os.getenv("FLASK_SECRET_KEY", "dev-only-change-me")
+    GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
+    GOOGLE_OAUTH_ENABLED = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
     SQLALCHEMY_DATABASE_URI = normalize_database_url(
         os.getenv("DATABASE_URL") or os.getenv("HEROKU_POSTGRESQL_URL")
     )

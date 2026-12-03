@@ -1,5 +1,5 @@
 import os, requests, boto3
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from botocore.client import Config as BotoConfig
 from sqlalchemy import func
 from .extensions import db
@@ -97,12 +97,30 @@ def refresh_render_job(job):
         job.status = data.get("status", job.status)
         job.progress = int(data.get("progress") or 0)
         job.error = data.get("error")
+        completed_raw = data.get("completedAt")
+        if completed_raw:
+            completed_at = datetime.fromisoformat(completed_raw.replace("Z", "+00:00"))
+            if completed_at.tzinfo is None:
+                completed_at = completed_at.replace(tzinfo=timezone.utc)
+            job.completed_at = completed_at
+            job.expires_at = completed_at + timedelta(hours=24)
+
         video_url = data.get("videoUrl")
         job.video_url = (
             api_base_url() + video_url
             if video_url and video_url.startswith("/")
             else video_url
         )
+
+        if job.expires_at:
+            expiry = job.expires_at
+            if expiry.tzinfo is None:
+                expiry = expiry.replace(tzinfo=timezone.utc)
+            now = datetime.now(timezone.utc)
+            if now >= expiry:
+                job.video_expired = True
+                job.video_key = None
+                job.video_url = None
 
         if job.status == "failed":
             job.quota_charged = False

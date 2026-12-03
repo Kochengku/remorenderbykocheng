@@ -1,8 +1,46 @@
-<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{% block title %}RemoRender{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
-<body><div class="shell"><aside class="sidebar"><a class="brand" href="/">REMO<span>RENDER</span></a><p class="muted">PRIVATE RENDER PLATFORM</p>
-{% if current_user.is_authenticated %}<nav><a href="/">Dashboard</a>{% if current_user.is_admin %}<a href="/admin/">Administration</a>{% endif %}<a href="/change-password">Change password</a></nav>
-<form method="post" action="/logout"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="logout">Sign out</button></form>{% endif %}
-<div class="side-foot">Remotion render infrastructure</div></aside><main class="main">
-{% with messages=get_flashed_messages(with_categories=true) %}{% for category,message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}{% endwith %}
-{% block content %}{% endblock %}</main></div></body></html>
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090a12">
+<title>{% block title %}RemoRender{% endblock %}</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{% if current_user.is_authenticated %}
+<div class="shell">
+<aside class="sidebar">
+<a class="brand" href="/">REMO<span>RENDER</span></a>
+<p class="muted">PRIVATE RENDER PLATFORM</p>
+<nav>
+<a href="/">Dashboard</a>
+{% if current_user.is_admin %}<a href="/admin/">Administration</a>{% endif %}
+<a href="/change-password">Change password</a>
+<a href="/account/delete">Delete account</a>
+</nav>
+<form method="post" action="/logout">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<button class="logout">Sign out</button>
+</form>
+<div class="side-foot">Remotion render infrastructure</div>
+</aside>
+<main class="main">
+{% else %}
+<header class="public-nav">
+<a class="brand" href="/">REMO<span>RENDER</span></a>
+<nav><a href="#features">Features</a><a href="#how">How it works</a><a class="secondary" href="/login">Sign in</a><a class="primary" href="/register">Get started</a></nav>
+</header>
+<main class="public-main">
+{% endif %}
+{% with messages=get_flashed_messages(with_categories=true) %}
+{% for category,message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}
+{% endwith %}
+{% block content %}{% endblock %}
+</main>
+{% if current_user.is_authenticated %}</div>{% endif %}
+</body>
+</html>
