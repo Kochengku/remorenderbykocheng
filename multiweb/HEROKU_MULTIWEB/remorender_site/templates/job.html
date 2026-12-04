@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Render {{ job.job_id[:8] }} · RemoRender{% endblock %}
 {% block content %}
-<div class="page-head"><div><div class="eyebrow">RENDER JOB</div><h1>{{ job.job_id }}</h1><p class="muted">Dibuat {{ job.created_at.strftime('%d %B %Y %H:%M UTC') }}</p></div><span id="job-status" class="status {{ job.status }}">{{ job.status }}</span></div>
+<div class="page-head"><div><div class="eyebrow">RENDER JOB</div><h1>{{ job.job_id }}</h1><p class="muted">Dibuat {{ job.created_at.strftime('%d %B %Y %H:%M UTC') }}</p></div><span id="job-status" class="status {{ job.status }}">{{ "Gagal" if job.status == "failed" else job.status }}</span></div>
 <section class="panel">
 <div class="section-title"><h2>Progress</h2><strong id="progress">{{ job.progress }}%</strong></div>
 <div class="progress"><span id="bar" style="width:{{ job.progress }}%"></span></div>
@@ -117,11 +117,14 @@ async function refresh(){
   const d=await r.json();
   document.getElementById('progress').textContent=d.progress+'%';
   document.getElementById('bar').style.width=d.progress+'%';
-  document.getElementById('job-status').textContent=d.status;
+  document.getElementById('job-status').textContent=d.status === 'failed' ? 'Gagal' : d.status;
   document.getElementById('job-status').className='status '+d.status;
   document.title=d.status+' · RemoRender';
   updateFontChoice(d);
   updateOfflineFontHelp(d.error);
+  if (d.status === 'failed' || d.status === 'completed') {
+    clearInterval(refreshTimer);
+  }
   const box=document.getElementById('logs');box.innerHTML='';
   for(const l of d.logs||[]){const p=document.createElement('p'),t=document.createElement('time');t.textContent=new Date(l.at).toLocaleTimeString();p.append(t,document.createTextNode(' '+l.message));box.append(p);}
   if(d.video_expired){
@@ -200,6 +203,6 @@ document.getElementById('font-use-local').addEventListener('click', () => {
   });
 });
 
-setInterval(refresh,5000);
+const refreshTimer = setInterval(refresh,5000);
 </script>
 {% endblock %}

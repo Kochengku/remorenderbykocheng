@@ -126,13 +126,7 @@ export function makeDynamicRenderQueue({
 
       if (
         fontChoice.mode === "download" &&
-        (
-          message.includes("FONT_EXTERNAL_DOWNLOAD_FAILED") ||
-          (
-            /fonts\.(gstatic|googleapis)\.com/i.test(message) &&
-            /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|net::ERR_/i.test(message)
-          )
-        )
+        message.includes("FONT_EXTERNAL_DOWNLOAD_FAILED")
       ) {
         job.status = "awaiting-font-choice";
         job.message = "Unduhan Google Fonts gagal. Pilih cara penggunaan font untuk melanjutkan.";
