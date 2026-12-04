@@ -31,7 +31,7 @@ def validate_remotion_zip(file_storage):
                 raise ValueError("Jumlah file ZIP tidak valid.")
 
             total_size = 0
-            package_info = None
+            package_entries = []
 
             for info in entries:
                 name = info.filename
@@ -40,7 +40,10 @@ def validate_remotion_zip(file_storage):
                     not name
                     or name.startswith("/")
                     or "\\" in name
-                    or any(part in ("", ".", "..") for part in name.rstrip("/").split("/"))
+                    or any(
+                        part in ("", ".", "..")
+                        for part in name.rstrip("/").split("/")
+                    )
                 ):
                     raise ValueError("ZIP memiliki path file yang tidak aman.")
 
@@ -56,6 +59,11 @@ def validate_remotion_zip(file_storage):
                 if info.is_dir():
                     continue
 
+                parts = name.split("/")
+
+                if parts[-1] == "package.json" and len(parts) <= 2:
+                    package_entries.append((info, parts))
+
                 if info.file_size > MAX_FILE_SIZE:
                     raise ValueError("Ada file ZIP yang melebihi batas 100 MB.")
 
@@ -69,11 +77,28 @@ def validate_remotion_zip(file_storage):
                 ):
                     raise ValueError("ZIP memiliki rasio kompresi yang mencurigakan.")
 
-                if name == "package.json":
-                    package_info = info
+            if len(package_entries) != 1:
+                raise ValueError(
+                    "ZIP harus memiliki tepat satu package.json di root proyek atau satu folder pembungkus."
+                )
 
-            if package_info is None:
-                raise ValueError("package.json harus berada di root ZIP.")
+            package_info, package_parts = package_entries[0]
+
+            if len(package_parts) > 2:
+                raise ValueError(
+                    "package.json harus berada di root ZIP atau langsung di dalam satu folder pembungkus."
+                )
+
+            if len(package_parts) == 2:
+                wrapper = package_parts[0]
+
+                for info in entries:
+                    parts = info.filename.rstrip("/").split("/")
+
+                    if parts[0] != wrapper:
+                        raise ValueError(
+                            "ZIP memiliki file di luar folder proyek."
+                        )
 
             try:
                 package_raw = archive.read(package_info)
@@ -96,9 +121,9 @@ def validate_remotion_zip(file_storage):
             if not isinstance(dev_dependencies, dict):
                 raise ValueError("Bagian devDependencies package.json tidak valid.")
 
-            if (
-                not dependencies.get("remotion")
-                and not dev_dependencies.get("remotion")
+            if not (
+                dependencies.get("remotion")
+                or dev_dependencies.get("remotion")
             ):
                 raise ValueError(
                     "Proyek harus memiliki dependency remotion di package.json."
