@@ -206,6 +206,102 @@ for (const file of files) {
   }
 }
 
+
+// PACKAGE GOOGLE FONT METADATA
+// Hanya proses metadata font yang benar-benar diimpor oleh proyek.
+const usedFontModules = new Set();
+const packageImportPattern =
+  /@remotion\/google-fonts\/([A-Za-z0-9_-]+)/g;
+
+for (const file of files) {
+  if (!/\.[cm]?[jt]sx?$/i.test(file)) continue;
+
+  const stat = await fs.stat(file);
+  if (stat.size > 4 * 1024 * 1024) continue;
+
+  const source = await fs.readFile(file, "utf8");
+  for (const match of source.matchAll(packageImportPattern)) {
+    usedFontModules.add(match[1]);
+  }
+}
+
+const packageMetadataFiles = [];
+
+for (const moduleName of usedFontModules) {
+  for (const [format, extension] of [
+    ["esm", ".mjs"],
+    ["cjs", ".js"],
+  ]) {
+    const file = path.join(
+      root,
+      "node_modules/@remotion/google-fonts/dist",
+      format,
+      moduleName + extension,
+    );
+
+    try {
+      await fs.access(file);
+      packageMetadataFiles.push(file);
+    } catch {
+      // Modul untuk format ini memang tidak tersedia.
+    }
+  }
+}
+
+const packageFontAssetMap = new Map();
+let packageMetadataCount = 0;
+let packageFontCount = 0;
+
+for (const file of packageMetadataFiles) {
+  const originalContent = await fs.readFile(file, "utf8");
+  let content = originalContent;
+
+  const fontPattern =
+    /https:\/\/fonts\.gstatic\.com\/[^"'`\s]+/g;
+  const fontUrls = [...new Set(content.match(fontPattern) || [])];
+
+  for (const fontUrl of fontUrls) {
+    let localName = packageFontAssetMap.get(fontUrl);
+
+    if (!localName) {
+      const extension =
+        path.extname(new URL(fontUrl).pathname) || ".woff2";
+      localName = `font-${hash(fontUrl)}${extension}`;
+
+      const fontResponse = await download(fontUrl);
+      const fontBuffer = Buffer.from(
+        await fontResponse.arrayBuffer(),
+      );
+
+      if (!fontBuffer.length) {
+        throw new Error(`File font kosong: ${fontUrl}`);
+      }
+
+      stagedAssets.set(
+        path.join(publicDir, localName),
+        fontBuffer,
+      );
+
+      packageFontAssetMap.set(fontUrl, localName);
+      packageFontCount++;
+    }
+
+    content = content.replaceAll(
+      fontUrl,
+      `./public/remorender-fonts/${localName}`,
+    );
+  }
+
+  if (content !== originalContent) {
+    stagedSources.set(file, content);
+    packageMetadataCount++;
+  }
+}
+
+console.log(
+  `METADATA GOOGLE FONTS: ${packageMetadataCount} file, ${packageFontCount} font lokal dari ${usedFontModules.size} modul terpakai.`,
+);
+
 await fs.mkdir(publicDir, { recursive: true });
 
 for (const [file, content] of stagedAssets) {
