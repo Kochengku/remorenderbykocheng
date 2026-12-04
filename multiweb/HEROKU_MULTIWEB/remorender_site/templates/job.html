@@ -17,7 +17,43 @@
 <div class="flash warning">Video sudah kedaluwarsa. File hasil render dihapus otomatis setelah 24 jam.</div>
 {% endif %}
 <div id="expired-message" class="flash warning" hidden>Video sudah kedaluwarsa. File hasil render dihapus otomatis setelah 24 jam.</div>
-{% if job.error %}<p class="flash danger">{{ job.error }}</p>{% endif %}
+<p id="job-error" class="flash danger" {% if not job.error %}hidden{% endif %}>{{ job.error or '' }}</p>
+<div id="offline-font-help" class="panel" hidden style="margin-top:20px;border:1px solid #d69e36">
+  <div class="eyebrow">PANDUAN PERBAIKAN PROYEK</div>
+  <h2>Font Google tidak dapat diakses</h2>
+  <p>Render gagal karena proyek mencoba mengambil file font dari server Google Fonts, sedangkan lingkungan render tidak memiliki akses internet. Ini bukan berarti seluruh proyek rusak.</p>
+  <h3>Solusi manual</h3>
+  <ol>
+    <li>Ekstrak ZIP proyek di komputer.</li>
+    <li>Cari penggunaan Google Fonts pada file CSS, TS, TSX, JS, atau JSX.</li>
+    <li>Ganti ketergantungan font online dengan file font lokal yang benar-benar tersedia di proyek, atau font sistem yang didukung.</li>
+    <li>Pastikan tidak ada proses render yang masih mengambil font dari <code>fonts.googleapis.com</code> atau <code>fonts.gstatic.com</code>.</li>
+    <li>ZIP ulang seluruh proyek dengan struktur dan aset yang benar, lalu unggah dan render kembali.</li>
+  </ol>
+  <h3>Prompt untuk AI memperbaiki ZIP</h3>
+  <p>Salin prompt ini, lalu berikan bersama file ZIP proyek kepada AI yang dapat mengedit file.</p>
+  <textarea id="offline-font-prompt" class="form-control" rows="12" readonly style="width:100%;box-sizing:border-box">Saya memiliki file ZIP proyek Remotion yang gagal dirender karena browser mencoba mengambil Google Fonts dari fonts.googleapis.com atau fonts.gstatic.com, sementara lingkungan render tidak memiliki akses internet.
+
+Tugas kamu adalah MEMERIKSA DAN MEMPERBAIKI ISI FILE ZIP secara langsung, bukan hanya memberi saran.
+
+1. Ekstrak dan periksa seluruh struktur proyek serta package.json.
+2. Temukan semua pemanggilan Google Fonts dan dependensi font eksternal, termasuk pada file CSS, TS, TSX, JS, dan JSX.
+3. Ganti ketergantungan font eksternal saat runtime dengan font lokal yang benar-benar tersedia di ZIP atau font sistem yang kompatibel.
+4. Jika memakai font lokal, sertakan file font yang sah dan perbaiki seluruh path serta konfigurasi pemuatannya.
+5. Pertahankan desain, layout, animasi, komposisi, konten, dan fitur proyek. Jangan menghapus fitur hanya untuk mengatasi error font.
+6. Jangan membuat file font palsu, placeholder, atau mengarang aset yang tidak tersedia.
+7. Periksa import, dependensi, package.json, dan package-lock.json agar proyek tetap konsisten.
+8. Pastikan proses bundling dan render tidak membutuhkan koneksi internet untuk mengambil font.
+9. Periksa kembali semua file yang diubah dan pastikan struktur proyek tetap dapat digunakan oleh Remotion.
+
+HASIL WAJIB:
+- Berikan ZIP proyek yang sudah diperbaiki dan siap diunggah kembali ke RemoRender.
+- Jangan hanya memberikan potongan kode atau instruksi.
+- Sertakan ringkasan file yang diubah dan jelaskan jika ada font yang harus diganti karena aset aslinya tidak tersedia.
+- Jangan mengklaim berhasil diuji jika memang belum diuji.</textarea>
+  <button type="button" class="primary" id="copy-offline-font-prompt" style="margin-top:10px">Salin Prompt AI</button>
+  <p id="offline-font-copy-status" class="muted" role="status"></p>
+</div>
 <div id="font-choice-panel" class="panel" hidden style="margin-top:20px">
 <h2>Font Google tidak berhasil diunduh</h2>
 <p class="muted">File ZIP asli tetap aman. Pilih cara untuk melanjutkan render.</p>
@@ -40,6 +76,39 @@
 </div>
 </section>
 <script>
+
+const offlineFontHelp = document.getElementById('offline-font-help');
+const jobErrorBox = document.getElementById('job-error');
+
+function updateOfflineFontHelp(error) {
+  const message = String(error || '');
+  const isGoogleFontNetworkError =
+    /fonts\.(?:gstatic|googleapis)\.com/i.test(message) &&
+    /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|net::ERR_/i.test(message);
+
+  offlineFontHelp.hidden = !isGoogleFontNetworkError;
+  jobErrorBox.hidden = !message || isGoogleFontNetworkError;
+  if (message && !isGoogleFontNetworkError) {
+    jobErrorBox.textContent = message;
+  }
+}
+
+document.getElementById('copy-offline-font-prompt').addEventListener('click', async () => {
+  const prompt = document.getElementById('offline-font-prompt').value;
+  const status = document.getElementById('offline-font-copy-status');
+  try {
+    await navigator.clipboard.writeText(prompt);
+    status.textContent = 'Prompt berhasil disalin. Kirim bersama ZIP proyek ke AI.';
+  } catch (error) {
+    const field = document.getElementById('offline-font-prompt');
+    field.focus();
+    field.select();
+    status.textContent = 'Salin teks yang sudah dipilih secara manual.';
+  }
+});
+
+updateOfflineFontHelp({{ (job.error or '')|tojson }});
+
 const id={{ job.job_id|tojson }};
 async function refresh(){
  try {
@@ -52,6 +121,7 @@ async function refresh(){
   document.getElementById('job-status').className='status '+d.status;
   document.title=d.status+' · RemoRender';
   updateFontChoice(d);
+  updateOfflineFontHelp(d.error);
   const box=document.getElementById('logs');box.innerHTML='';
   for(const l of d.logs||[]){const p=document.createElement('p'),t=document.createElement('time');t.textContent=new Date(l.at).toLocaleTimeString();p.append(t,document.createTextNode(' '+l.message));box.append(p);}
   if(d.video_expired){
