@@ -5,7 +5,7 @@ from flask import Blueprint, render_template, request, redirect, url_for, flash,
 from flask_login import login_required, current_user
 from .extensions import db
 from .models import User, RenderJob, JobLog
-from .services import create_api_render, refresh_render_job, queue_position, audit
+from .services import create_api_render, refresh_render_job, queue_position, audit, submit_api_font_choice
 import io
 
 dashboard_bp=Blueprint("dashboard",__name__)
@@ -235,6 +235,33 @@ def create_render():
         return redirect(url_for("dashboard.index"))
 
 
+@dashboard_bp.route("/renders/<job_id>/font-choice", methods=["POST"])
+@login_required
+def submit_font_choice(job_id):
+    job = RenderJob.query.filter_by(job_id=job_id).first()
+    if not job or (job.user_id != current_user.id and not current_user.is_admin):
+        abort(404)
+
+    body = request.get_json(silent=True) or {}
+    mode = body.get("mode")
+    fallback = body.get("fallback")
+
+    if mode not in ("download", "system"):
+        return jsonify({"message": "Pilihan font tidak valid."}), 400
+
+    if mode == "system" and not isinstance(fallback, str):
+        return jsonify({"message": "Font pengganti tidak valid."}), 400
+
+    try:
+        result = submit_api_font_choice(job_id, mode, fallback)
+        return jsonify(result), 202
+    except Exception as error:
+        return jsonify({
+            "message": "Gagal mengirim pilihan font ke server render.",
+            "detail": str(error)[:250],
+        }), 502
+
+
 @dashboard_bp.route("/renders/<job_id>")
 @login_required
 def job_detail(job_id):
@@ -250,7 +277,7 @@ def job_status(job_id):
     if not job or (job.user_id != current_user.id and not current_user.is_admin):
         abort(404)
 
-    refresh_render_job(job)
+    refresh_data = refresh_render_job(job) or {}
 
     logs = [
         {"at": x.created_at.isoformat(), "message": x.message}
@@ -266,4 +293,6 @@ def job_status(job_id):
         "video_expired": job.video_expired,
         "expires_at": job.expires_at.isoformat() if job.expires_at else None,
         "error": job.error,
+        "font_error": (refresh_data or {}).get("fontError"),
+        "font_choices": (refresh_data or {}).get("fontChoices"),
     })

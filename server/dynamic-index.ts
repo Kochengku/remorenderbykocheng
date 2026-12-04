@@ -93,6 +93,7 @@ app.get("/health", (_req, res) => {
 });
 
 app.use("/api", authenticate);
+app.use(express.json({ limit: "16kb" }));
 
 app.post("/api/renders", upload.single("project"), (req, res) => {
   if (!req.file) {
@@ -122,6 +123,43 @@ app.post("/api/renders", upload.single("project"), (req, res) => {
     message: "Proyek masuk antrean render.",
     jobId: job.id,
     status: job.status,
+  });
+});
+
+app.post("/api/renders/:jobId/font-choice", (req, res) => {
+  const body = req.body || {};
+  const mode = body.mode;
+  const fallback = body.fallback;
+
+  if (mode !== "download" && mode !== "system") {
+    res.status(400).json({ message: "Pilihan mode font tidak valid." });
+    return;
+  }
+
+  if (
+    mode === "system" &&
+    (typeof fallback !== "string" || fallback.length > 100)
+  ) {
+    res.status(400).json({ message: "Font pengganti tidak valid." });
+    return;
+  }
+
+  const accepted = queue.submitFontChoice(req.params.jobId, {
+    mode,
+    fallback: mode === "system" ? fallback : undefined,
+  });
+
+  if (!accepted) {
+    res.status(409).json({
+      message: "Job tidak sedang menunggu pilihan font atau pilihan tidak tersedia.",
+    });
+    return;
+  }
+
+  res.status(202).json({
+    message: "Pilihan font diterima. Render akan dilanjutkan.",
+    jobId: req.params.jobId,
+    status: "queued",
   });
 });
 

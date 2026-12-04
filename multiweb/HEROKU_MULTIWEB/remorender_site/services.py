@@ -54,6 +54,13 @@ def api_base_url():
     ).rstrip("/")
 
 
+def api_headers():
+    secret = os.getenv("RENDER_WORKER_SECRET", "")
+    if len(secret) < 32:
+        raise RuntimeError("RENDER_WORKER_SECRET belum dikonfigurasi.")
+    return {"Authorization": f"Bearer {secret}"}
+
+
 def create_api_render(file_storage, composition_id):
     file_storage.stream.seek(0)
     response = requests.post(
@@ -66,6 +73,7 @@ def create_api_render(file_storage, composition_id):
             )
         },
         data={"compositionId": composition_id},
+        headers=api_headers(),
         timeout=300,
     )
 
@@ -85,6 +93,22 @@ def create_api_render(file_storage, composition_id):
 def get_api_render(job_id):
     response = requests.get(
         f"{api_base_url()}/api/renders/{job_id}",
+        headers=api_headers(),
+        timeout=20,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def submit_api_font_choice(job_id, mode, fallback=None):
+    payload = {"mode": mode}
+    if mode == "system":
+        payload["fallback"] = fallback
+
+    response = requests.post(
+        f"{api_base_url()}/api/renders/{job_id}/font-choice",
+        json=payload,
+        headers=api_headers(),
         timeout=20,
     )
     response.raise_for_status()

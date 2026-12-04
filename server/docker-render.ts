@@ -5,6 +5,7 @@ import path from "node:path";
 
 const IMAGE = "remorender-sandbox:latest";
 const RUNNER = path.resolve("server/sandbox-runner.mjs");
+const FONT_VENDOR = path.resolve("server/vendor-google-fonts.mjs");
 
 async function chownTree(directory: string): Promise<void> {
   await fs.chown(directory, 1000, 1000);
@@ -85,6 +86,8 @@ export async function renderProjectInDocker({
   projectDir,
   rendersDir,
   compositionId,
+  fontMode = "download",
+  fontFallback = "Liberation Sans",
   onProgress,
   onLog,
 }: {
@@ -92,6 +95,8 @@ export async function renderProjectInDocker({
   projectDir: string;
   rendersDir: string;
   compositionId?: string;
+  fontMode?: "download" | "system";
+  fontFallback?: string;
   onProgress?: (progress: number) => void;
   onLog?: (line: string) => void;
 }): Promise<string> {
@@ -105,6 +110,7 @@ export async function renderProjectInDocker({
 
   await fs.access(path.join(project, "package.json"));
   await fs.access(RUNNER);
+  await fs.access(FONT_VENDOR);
 
   await fs.mkdir(rendersDir, { recursive: true });
   await fs.rm(outputFile, { force: true });
@@ -148,12 +154,18 @@ export async function renderProjectInDocker({
       "/tmp:rw,nosuid,size=512m",
       "-v",
       `${project}:/workspace`,
+      "-v",
+      `${FONT_VENDOR}:/tmp/vendor-google-fonts.mjs:ro`,
       "-w",
       "/workspace",
+      "-e",
+      `FONT_MODE=${fontMode}`,
+      "-e",
+      `FONT_FALLBACK=${fontFallback}`,
       IMAGE,
       "bash",
       "-lc",
-     'set -e; if [ -f package-lock.json ]; then npm ci --include=dev --no-audit --no-fund; else npm install --include=dev --no-audit --no-fund; fi; ./node_modules/.bin/remotion browser ensure' ,
+      'set -e; if [ -f package-lock.json ]; then npm ci --include=dev --no-audit --no-fund; else npm install --include=dev --no-audit --no-fund; fi; node /tmp/vendor-google-fonts.mjs; ./node_modules/.bin/remotion browser ensure',
     ],
     onLog,
   );

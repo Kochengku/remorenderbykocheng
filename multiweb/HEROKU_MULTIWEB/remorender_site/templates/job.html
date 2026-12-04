@@ -18,6 +18,26 @@
 {% endif %}
 <div id="expired-message" class="flash warning" hidden>Video sudah kedaluwarsa. File hasil render dihapus otomatis setelah 24 jam.</div>
 {% if job.error %}<p class="flash danger">{{ job.error }}</p>{% endif %}
+<div id="font-choice-panel" class="panel" hidden style="margin-top:20px">
+<h2>Font Google tidak berhasil diunduh</h2>
+<p class="muted">File ZIP asli tetap aman. Pilih cara untuk melanjutkan render.</p>
+<p id="font-error-detail" class="flash warning"></p>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px">
+<button type="button" class="primary" id="font-retry">Coba Unduh Font Lagi</button>
+</div>
+<div style="margin-top:18px">
+<label for="font-fallback-select">Atau gunakan font yang tersedia di sistem:</label>
+<select id="font-fallback-select" class="form-control" style="display:block;margin:10px 0;max-width:320px">
+<option value="Liberation Sans">Liberation Sans</option>
+<option value="Liberation Serif">Liberation Serif</option>
+<option value="DejaVu Sans">DejaVu Sans</option>
+<option value="DejaVu Serif">DejaVu Serif</option>
+<option value="DejaVu Sans Mono">DejaVu Sans Mono</option>
+</select>
+<button type="button" class="primary" id="font-use-local">Gunakan Font Ini</button>
+</div>
+<p id="font-choice-message" class="muted" role="status"></p>
+</div>
 </section>
 <script>
 const id={{ job.job_id|tojson }};
@@ -31,6 +51,7 @@ async function refresh(){
   document.getElementById('job-status').textContent=d.status;
   document.getElementById('job-status').className='status '+d.status;
   document.title=d.status+' · RemoRender';
+  updateFontChoice(d);
   const box=document.getElementById('logs');box.innerHTML='';
   for(const l of d.logs||[]){const p=document.createElement('p'),t=document.createElement('time');t.textContent=new Date(l.at).toLocaleTimeString();p.append(t,document.createTextNode(' '+l.message));box.append(p);}
   if(d.video_expired){
@@ -41,6 +62,74 @@ async function refresh(){
   }
  } catch(e){}
 }
+const fontPanel = document.getElementById('font-choice-panel');
+const fontMessage = document.getElementById('font-choice-message');
+
+function updateFontChoice(data) {
+  const choices = data.font_choices;
+  fontPanel.hidden = data.status !== 'awaiting-font-choice' || !choices;
+  if (fontPanel.hidden) return;
+
+  document.getElementById('font-error-detail').textContent =
+    data.font_error || 'Unduhan Google Fonts gagal.';
+
+  const select = document.getElementById('font-fallback-select');
+  const allowed = choices.fallbackFonts || [];
+  select.replaceChildren();
+
+  for (const name of allowed) {
+    const option = document.createElement('option');
+    option.value = name;
+    option.textContent = name;
+    select.append(option);
+  }
+
+  document.getElementById('font-retry').disabled =
+    !choices.modes.includes('download');
+  document.getElementById('font-use-local').disabled =
+    !choices.modes.includes('system') || allowed.length === 0;
+}
+
+async function sendFontChoice(payload) {
+  const buttons = [
+    document.getElementById('font-retry'),
+    document.getElementById('font-use-local')
+  ];
+  buttons.forEach(button => button.disabled = true);
+  fontMessage.textContent = 'Mengirim pilihan font...';
+
+  try {
+    const response = await fetch('/renders/' + id + '/font-choice', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Pilihan font gagal dikirim.');
+    }
+
+    fontMessage.textContent = result.message || 'Pilihan diterima. Render dilanjutkan.';
+    fontPanel.hidden = true;
+    refresh();
+  } catch (error) {
+    fontMessage.textContent = error.message;
+    buttons.forEach(button => button.disabled = false);
+  }
+}
+
+document.getElementById('font-retry').addEventListener('click', () => {
+  sendFontChoice({mode: 'download'});
+});
+
+document.getElementById('font-use-local').addEventListener('click', () => {
+  sendFontChoice({
+    mode: 'system',
+    fallback: document.getElementById('font-fallback-select').value
+  });
+});
+
 setInterval(refresh,5000);
 </script>
 {% endblock %}
