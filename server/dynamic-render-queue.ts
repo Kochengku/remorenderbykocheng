@@ -129,7 +129,7 @@ export function makeDynamicRenderQueue({
         (
           message.includes("FONT_EXTERNAL_DOWNLOAD_FAILED") ||
           (
-            /fonts\\.(gstatic|googleapis)\\.com/i.test(message) &&
+            /fonts\.(gstatic|googleapis)\.com/i.test(message) &&
             /ERR_INTERNET_DISCONNECTED|ERR_NAME_NOT_RESOLVED|ERR_CONNECTION|net::ERR_/i.test(message)
           )
         )
