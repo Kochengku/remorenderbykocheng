@@ -1,4 +1,4 @@
-import os, uuid, json, stat, zipfile
+import os, uuid, json, stat, zipfile, re
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 from flask import Blueprint, render_template, request, redirect, url_for, flash, jsonify, abort
@@ -7,6 +7,7 @@ from .extensions import db
 from .models import User, RenderJob, JobLog
 from .services import create_api_render, refresh_render_job, queue_position, audit, submit_api_font_choice
 import io
+from pathlib import Path
 
 dashboard_bp=Blueprint("dashboard",__name__)
 def day_key(): return datetime.now(ZoneInfo(os.getenv("TIMEZONE","Asia/Jakarta"))).date().isoformat()
@@ -129,12 +130,90 @@ def validate_remotion_zip(file_storage):
                     "Proyek harus memiliki dependency remotion di package.json."
                 )
 
+            damaged_member = archive.testzip()
+            if damaged_member:
+                raise ValueError(
+                    f"Isi ZIP rusak atau tidak utuh: {damaged_member[:180]}"
+                )
+
         return True
 
     except zipfile.BadZipFile:
         raise ValueError("File bukan ZIP yang valid atau arsip rusak.")
     finally:
         original_stream.seek(0)
+
+
+
+def detect_google_font_risks(file_storage):
+    extensions = {
+        ".css", ".scss", ".sass", ".less",
+        ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".html",
+    }
+    excluded = {"node_modules", "dist", "build", "coverage", ".git", ".next"}
+    patterns = [
+        ("URL Google Fonts", re.compile(
+            r"https?://fonts\.(?:googleapis|gstatic)\.com", re.I
+        )),
+        ("Package @remotion/google-fonts", re.compile(
+            r"@remotion/google-fonts(?:/[\w-]+)?", re.I
+        )),
+    ]
+    original = file_storage.stream
+    matches = []
+    scanned = 0
+
+    try:
+        original.seek(0)
+        data = io.BytesIO(original.read())
+        with zipfile.ZipFile(data, "r") as archive:
+            for info in archive.infolist():
+                if info.is_dir() or info.file_size > 2 * 1024 * 1024:
+                    continue
+                parts = info.filename.replace("\\", "/").split("/")
+                if any(part.lower() in excluded for part in parts):
+                    continue
+                if Path(parts[-1]).suffix.lower() not in extensions:
+                    continue
+                if scanned + info.file_size > 20 * 1024 * 1024:
+                    break
+
+                raw = archive.read(info)
+                scanned += len(raw)
+                source = raw.decode("utf-8", errors="ignore")
+                found = [label for label, pattern in patterns if pattern.search(source)]
+                if found:
+                    matches.append({"file": info.filename[:220], "types": found})
+                if len(matches) >= 20:
+                    break
+        return matches
+    finally:
+        original.seek(0)
+
+
+@dashboard_bp.route("/renders/preflight", methods=["POST"])
+@login_required
+def preflight_render():
+    if current_user.must_change_password:
+        abort(403)
+
+    f = request.files.get("project")
+    if not f or not f.filename.lower().endswith(".zip"):
+        return jsonify({"valid": False, "message": "Pilih file ZIP project Remotion."}), 400
+
+    try:
+        validate_remotion_zip(f)
+        return jsonify({
+            "valid": True,
+            "font_warnings": detect_google_font_risks(f),
+        })
+    except ValueError as error:
+        return jsonify({"valid": False, "message": str(error)}), 400
+    except Exception as error:
+        return jsonify({
+            "valid": False,
+            "message": f"Gagal memeriksa ZIP: {type(error).__name__}",
+        }), 400
 
 
 @dashboard_bp.route("/")
@@ -180,6 +259,14 @@ def create_render():
 
     try:
         validate_remotion_zip(f)
+        font_risks = detect_google_font_risks(f)
+        if font_risks and request.form.get("font_warning_confirmed") != "1":
+            flash(
+                "Project memakai Google Fonts eksternal. Periksa peringatannya "
+                "sebelum melanjutkan render.",
+                "warning",
+            )
+            return redirect(url_for("dashboard.index"))
     except ValueError as validation_error:
         flash(str(validation_error), "danger")
         return redirect(url_for("dashboard.index"))

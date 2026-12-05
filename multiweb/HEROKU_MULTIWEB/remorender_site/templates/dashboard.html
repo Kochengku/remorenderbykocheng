@@ -6,7 +6,94 @@
 <div class="stat"><span>Concurrent limit</span><strong>5 <small>global</small></strong></div>
 </div>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">NEW RENDER</div><h2>Upload project</h2></div><span class="muted">ZIP · Maksimal 100 MB</span></div>
-<form method="post" action="/renders" enctype="multipart/form-data"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><div class="upload"><input type="file" name="project" accept=".zip,application/zip" required><p class="muted">Pilih ZIP project Remotion kamu.</p></div><label>Composition ID</label><input name="compositionId" value="" placeholder="Kosongkan untuk otomatis memilih composition" ><button class="primary">Start rendering ↗</button></form>
+<form id="render-upload-form" method="post" action="/renders" enctype="multipart/form-data">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="font_warning_confirmed" id="font-warning-confirmed" value="0">
+<div class="upload">
+<input type="file" name="project" accept=".zip,application/zip" required>
+<p class="muted">Pilih ZIP project Remotion kamu.</p>
+</div>
+<label>Composition ID</label>
+<input name="compositionId" value="" placeholder="Kosongkan untuk otomatis memilih composition">
+<button class="primary" id="start-render-button" type="submit">Start rendering &#8599;</button>
+</form>
+
+<style>
+#zip-preflight { margin-top:18px;padding:22px;border:1px solid var(--border,#344054);border-radius:16px;background:var(--panel,rgba(127,127,127,.06)); }
+#zip-preflight[hidden] { display:none; }
+#zip-preflight .scan-visual { width:76px;height:76px;margin:0 auto 15px;border-radius:20px;display:grid;place-items:center;position:relative;background:rgba(59,130,246,.10);overflow:hidden; }
+#zip-preflight .scan-icon { font-size:34px;animation:zipFloat 1.5s ease-in-out infinite; }
+#zip-preflight .scan-ring { position:absolute;inset:5px;border:2px solid rgba(59,130,246,.25);border-top-color:#60a5fa;border-radius:50%;animation:zipSpin 1.1s linear infinite; }
+#zip-preflight .scan-beam { position:absolute;left:10px;right:10px;height:2px;top:12px;background:#60a5fa;box-shadow:0 0 10px #60a5fa;animation:zipBeam 1.7s ease-in-out infinite; }
+#zip-preflight .preflight-progress { height:6px;overflow:hidden;border-radius:10px;background:rgba(127,127,127,.2);margin:16px 0 9px; }
+#zip-preflight .preflight-progress span { display:block;width:35%;height:100%;border-radius:10px;background:linear-gradient(90deg,#3b82f6,#22c55e);animation:zipProgress 2s ease-in-out infinite; }
+#zip-preflight .preflight-result { animation:zipAppear .35s ease-out both; }
+#zip-preflight .preflight-actions { display:flex;flex-wrap:wrap;gap:10px;margin-top:16px; }
+#zip-preflight .preflight-actions button { cursor:pointer; }
+#zip-preflight .font-warning { padding:14px;border-radius:12px;border:1px solid #d69e36;background:rgba(214,158,54,.09);margin-top:14px; }
+#zip-preflight textarea { width:100%;box-sizing:border-box;margin-top:10px;resize:vertical; }
+@keyframes zipSpin { to { transform:rotate(360deg); } }
+@keyframes zipFloat { 50% { transform:translateY(-5px) scale(1.06); } }
+@keyframes zipBeam { 0%,100% { top:12px;opacity:.3; } 50% { top:62px;opacity:1; } }
+@keyframes zipProgress { 0% { transform:translateX(-110%); } 100% { transform:translateX(310%); } }
+@keyframes zipAppear { from { opacity:0;transform:translateY(9px); } to { opacity:1;transform:translateY(0); } }
+@media (prefers-reduced-motion:reduce) { #zip-preflight *,#zip-preflight *::before { animation-duration:.01ms!important;animation-iteration-count:1!important; } }
+</style>
+
+<div id="zip-preflight" hidden aria-live="polite">
+  <div id="zip-preflight-loading">
+    <div class="scan-visual">
+      <div class="scan-ring"></div><div class="scan-beam"></div>
+      <span class="scan-icon">&#128230;</span>
+    </div>
+    <h3 style="text-align:center">Memeriksa project kamu</h3>
+    <p id="zip-preflight-step" class="muted" style="text-align:center">Membaca struktur ZIP...</p>
+    <div class="preflight-progress"><span></span></div>
+    <p class="muted" style="text-align:center;font-size:13px">Mohon tunggu, jangan tutup halaman ini.</p>
+  </div>
+  <div id="zip-preflight-result" class="preflight-result" hidden>
+    <div id="zip-preflight-result-icon" style="font-size:38px;text-align:center">&#10003;</div>
+    <h3 id="zip-preflight-title" style="text-align:center">Pemeriksaan selesai</h3>
+    <p id="zip-preflight-message" class="muted" style="text-align:center"></p>
+    <div id="zip-font-warning" class="font-warning" hidden>
+      <b>&#9888; Ditemukan penggunaan Google Fonts eksternal</b>
+      <p>Lingkungan render tidak memiliki akses internet untuk mengunduh font. Render kemungkinan besar gagal jika font masih harus diambil dari server Google.</p>
+      <div id="zip-font-files" class="muted" style="font-size:13px"></div>
+      <p><b>Solusi manual:</b></p>
+      <ol>
+        <li>Ekstrak ZIP project.</li>
+        <li>Cari penggunaan Google Fonts pada file CSS, JS, TS, JSX, atau TSX yang disebutkan.</li>
+        <li>Ganti font eksternal dengan file font lokal yang benar-benar disertakan di ZIP, atau gunakan system font.</li>
+        <li>Pastikan tidak ada lagi permintaan ke <code>fonts.googleapis.com</code> atau <code>fonts.gstatic.com</code>.</li>
+        <li>ZIP ulang project dan upload kembali.</li>
+      </ol>
+      <p><b>Atau minta AI memperbaiki ZIP secara langsung:</b></p>
+      <textarea id="zip-font-ai-prompt" rows="10" readonly>Periksa dan perbaiki ZIP project Remotion yang saya lampirkan agar proses render tidak membutuhkan koneksi internet untuk mengunduh font.
+
+1. Temukan semua penggunaan Google Fonts, termasuk @remotion/google-fonts, fonts.googleapis.com, dan fonts.gstatic.com.
+2. Ganti font eksternal dengan font lokal yang benar-benar tersedia di ZIP atau system font yang didukung.
+3. Pertahankan desain, layout, animasi, warna, dan seluruh fitur project.
+4. Jangan membuat font palsu, placeholder, atau mengarang aset.
+5. Pastikan import, konfigurasi, dependency, dan referensi file konsisten.
+6. Pastikan bundling dan rendering tidak perlu internet untuk mengambil font.
+7. Periksa file yang diubah dan jelaskan perubahan.
+8. Kembalikan satu ZIP final yang lengkap dan siap diunggah ke RemoRender.
+
+Jika font asli tidak tersedia, jelaskan keterbatasannya dan gunakan system font yang paling mendekati. Jangan mengaku telah menjalankan tes yang tidak dilakukan.
+
+Edit ZIP project yang saya lampirkan secara langsung dan berikan ZIP hasil perbaikannya.</textarea>
+      <div class="preflight-actions">
+        <button type="button" class="primary" id="copy-zip-font-prompt">Salin Prompt AI</button>
+      </div>
+      <p class="muted" style="font-size:13px">Peringatan tidak menghalangi render. Kamu tetap bisa melanjutkan dengan risiko render gagal.</p>
+    </div>
+    <div id="zip-preflight-error" class="font-warning" hidden></div>
+    <div class="preflight-actions">
+      <button type="button" class="primary" id="continue-render-button">Lanjutkan Render &#8599;</button>
+      <button type="button" id="cancel-preflight-button">Kembali</button>
+    </div>
+  </div>
+</div>
 <div class="panel" style="margin-top:18px">
   <div class="eyebrow">PANDUAN UPLOAD</div>
   <h3>Persyaratan ZIP Remotion</h3>
@@ -90,6 +177,131 @@ function copyRemotionPrompt() {
     alert("Prompt disalin.");
   }
 }
+
+const uploadForm = document.getElementById("render-upload-form");
+const preflightPanel = document.getElementById("zip-preflight");
+const preflightLoading = document.getElementById("zip-preflight-loading");
+const preflightResult = document.getElementById("zip-preflight-result");
+const preflightStep = document.getElementById("zip-preflight-step");
+const startButton = document.getElementById("start-render-button");
+const confirmFontWarning = document.getElementById("font-warning-confirmed");
+
+if (uploadForm && preflightPanel) {
+  let preflightPassed = false;
+
+  uploadForm.addEventListener("submit", async function(event) {
+    if (preflightPassed) return;
+    event.preventDefault();
+
+    const fileInput = uploadForm.querySelector('input[name="project"]');
+    if (!fileInput.files || !fileInput.files.length) {
+      fileInput.reportValidity();
+      return;
+    }
+
+    preflightPanel.hidden = false;
+    preflightLoading.hidden = false;
+    preflightResult.hidden = true;
+    document.getElementById("zip-font-warning").hidden = true;
+    document.getElementById("continue-render-button").hidden = false;
+    startButton.disabled = true;
+    preflightStep.textContent = "Memeriksa struktur dan isi ZIP...";
+    preflightPanel.scrollIntoView({behavior:"smooth",block:"center"});
+
+    const stepTimer = setTimeout(() => {
+      preflightStep.textContent = "Memindai source code dan penggunaan font...";
+    }, 900);
+
+    try {
+      const response = await fetch("/renders/preflight", {
+        method:"POST",
+        body:new FormData(uploadForm),
+        credentials:"same-origin",
+        cache:"no-store"
+      });
+      const result = await response.json();
+      clearTimeout(stepTimer);
+
+      preflightLoading.hidden = true;
+      preflightResult.hidden = false;
+
+      if (!response.ok || !result.valid) {
+        document.getElementById("zip-preflight-result-icon").textContent = "&#10007;";
+        document.getElementById("zip-preflight-result-icon").innerHTML = "&#10007;";
+        document.getElementById("zip-preflight-title").textContent = "ZIP tidak valid";
+        document.getElementById("zip-preflight-message").textContent = result.message || "ZIP gagal diperiksa.";
+        document.getElementById("continue-render-button").hidden = true;
+        startButton.disabled = false;
+        return;
+      }
+
+      const warnings = result.font_warnings || [];
+      if (warnings.length) {
+        document.getElementById("zip-preflight-result-icon").textContent = "!";
+        document.getElementById("zip-preflight-title").textContent = "ZIP valid, tetapi ada risiko font";
+        document.getElementById("zip-preflight-message").textContent =
+          "Struktur ZIP lolos pemeriksaan. Ditemukan penggunaan font eksternal yang berisiko gagal saat render.";
+        const fileList = document.getElementById("zip-font-files");
+        fileList.replaceChildren();
+        const intro = document.createElement("p");
+        intro.textContent = "Lokasi yang terdeteksi:";
+        fileList.appendChild(intro);
+        const list = document.createElement("ul");
+        warnings.forEach(item => {
+          const li = document.createElement("li");
+          li.textContent = item.file + " - " + (item.types || []).join(", ");
+          list.appendChild(li);
+        });
+        fileList.appendChild(list);
+        document.getElementById("zip-font-warning").hidden = false;
+      } else {
+        document.getElementById("zip-preflight-result-icon").textContent = "✓";
+        document.getElementById("zip-preflight-title").textContent = "ZIP berhasil divalidasi";
+        document.getElementById("zip-preflight-message").textContent =
+          "Struktur, package.json, dan integritas ZIP lolos pemeriksaan. Tidak ditemukan pola Google Fonts yang dikenal.";
+      }
+    } catch (error) {
+      clearTimeout(stepTimer);
+      preflightLoading.hidden = true;
+      preflightResult.hidden = false;
+      document.getElementById("zip-preflight-result-icon").textContent = "!";
+      document.getElementById("zip-preflight-title").textContent = "Pemeriksaan gagal";
+      document.getElementById("zip-preflight-message").textContent =
+        "Koneksi pemeriksaan terganggu. Coba lagi. Render belum dimulai dan kredit belum dipotong.";
+      document.getElementById("continue-render-button").hidden = true;
+    } finally {
+      startButton.disabled = false;
+    }
+  });
+
+  document.getElementById("continue-render-button").addEventListener("click", function() {
+    preflightPassed = true;
+    confirmFontWarning.value = "1";
+    startButton.disabled = true;
+    startButton.textContent = "Mengirim render...";
+    uploadForm.submit();
+  });
+
+  document.getElementById("cancel-preflight-button").addEventListener("click", function() {
+    preflightPanel.hidden = true;
+    preflightPassed = false;
+    confirmFontWarning.value = "0";
+  });
+
+  document.getElementById("copy-zip-font-prompt").addEventListener("click", async function() {
+    const field = document.getElementById("zip-font-ai-prompt");
+    try {
+      await navigator.clipboard.writeText(field.value);
+      this.textContent = "Prompt berhasil disalin";
+    } catch (error) {
+      field.focus();
+      field.select();
+      document.execCommand("copy");
+      this.textContent = "Prompt disalin";
+    }
+  });
+}
+
 </script>
 </section>
 <section class="panel"><div class="section-title"><div><div class="eyebrow">ACTIVITY</div><h2>Render history</h2></div></div>
