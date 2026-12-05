@@ -99,21 +99,40 @@ def _latest_coin_times(user_ids=None):
     return dict(query.group_by(CoinTransaction.user_id).all())
 
 
-def _make_snapshot():
+def _make_snapshot(previous_backup=None):
+    previous_backup = previous_backup or {}
+    previous_users = previous_backup.get("users", {})
     users = User.query.order_by(User.id.asc()).all()
     latest_times = _latest_coin_times([u.id for u in users])
-
     records = {}
 
     for user in users:
+        email = (user.email or "").strip().lower()
+        if not email:
+            continue
+
         last_change = latest_times.get(user.id) or user.created_at
-        records[str(user.id)] = {
-            "balance": max(0, int(user.coin_balance or 0)),
+        balance = max(0, int(user.coin_balance or 0))
+
+        old = previous_users.get(email)
+        if not isinstance(old, dict):
+            old = previous_users.get(str(user.id), {})
+
+        old_balance = old.get("balance") if isinstance(old, dict) else None
+        if isinstance(old_balance, int) and not isinstance(old_balance, bool) and old_balance > balance:
+            balance = old_balance
+            old_time = _parse_time(old.get("coin_updated_at"))
+            if old_time != datetime.min.replace(tzinfo=timezone.utc):
+                last_change = old_time
+
+        records[email] = {
+            "email": email,
+            "balance": balance,
             "coin_updated_at": _iso(last_change),
         }
 
     return {
-        "version": 1,
+        "version": 2,
         "captured_at": datetime.now(timezone.utc).isoformat(),
         "users": records,
     }
@@ -156,14 +175,10 @@ def _write_backup(data, sha, token, repo, branch):
 
 def create_coin_backup():
     token, repo, branch = _github_config()
-    snapshot = _make_snapshot()
+    previous_backup, sha = _read_backup(token, repo, branch)
+    snapshot = _make_snapshot(previous_backup)
 
-    # Ambil SHA terbaru agar file yang sudah ada dapat diperbarui.
-    _, sha = _read_backup(token, repo, branch)
-
-    result = _write_backup(
-        snapshot, sha, token, repo, branch
-    )
+    result = _write_backup(snapshot, sha, token, repo, branch)
 
     return {
         "users": len(snapshot["users"]),
@@ -174,73 +189,53 @@ def create_coin_backup():
 
 def sync_user_coin_from_github(user_id):
     try:
-        token, repo, branch = _github_config()
-        backup, _ = _read_backup(token, repo, branch)
-
-        record = backup["users"].get(str(user_id))
-        if not isinstance(record, dict):
-            return False
-
-        backup_balance = record.get("balance")
-        if (
-            not isinstance(backup_balance, int)
-            or isinstance(backup_balance, bool)
-            or backup_balance < 0
-        ):
-            current_app.logger.warning(
-                "Coin backup invalid for user id %s", user_id
-            )
-            return False
-
-        backup_time = _parse_time(record.get("coin_updated_at"))
-
-        account = (
-            User.query.filter_by(id=user_id)
-            .with_for_update()
-            .first()
-        )
-
+        account = User.query.filter_by(id=user_id).with_for_update().first()
         if account is None:
             return False
 
-        local_time = _latest_coin_times([user_id]).get(user_id)
-        local_time = _utc(local_time or account.created_at)
-
-        local_balance = max(0, int(account.coin_balance or 0))
-
-        # Saldo database yang lebih besar selalu dipertahankan.
-        if backup_balance <= local_balance:
+        email = (account.email or "").strip().lower()
+        if not email:
             return False
 
-        # Jangan pulihkan snapshot yang lebih lama daripada transaksi lokal.
-        if backup_time < local_time:
-            current_app.logger.info(
-                "Coin backup lama dilewati untuk user id %s", user_id
-            )
+        token, repo, branch = _github_config()
+        backup, _ = _read_backup(token, repo, branch)
+
+        record = backup["users"].get(email)
+        if not isinstance(record, dict):
+            record = backup["users"].get(str(user_id))
+
+        if not isinstance(record, dict):
+            current_app.logger.info("Coin backup tidak ditemukan untuk %s", email)
+            return False
+
+        backup_balance = record.get("balance")
+        if not isinstance(backup_balance, int) or isinstance(backup_balance, bool) or backup_balance < 0:
+            current_app.logger.warning("Coin backup invalid untuk %s", email)
+            return False
+
+        local_balance = max(0, int(account.coin_balance or 0))
+        if backup_balance <= local_balance:
             return False
 
         difference = backup_balance - local_balance
         account.coin_balance = backup_balance
-
         db.session.add(CoinTransaction(
-            user_id=user_id,
+            user_id=account.id,
             amount=difference,
             reason="Pemulihan saldo dari backup GitHub",
             actor="github-backup",
         ))
-
         db.session.commit()
 
         current_app.logger.info(
-            "Coin balance restored for user id %s", user_id
+            "Coin balance restored for %s: %s -> %s",
+            email, local_balance, backup_balance
         )
         return True
 
     except Exception:
         db.session.rollback()
-        current_app.logger.exception(
-            "Coin backup sync failed for user id %s", user_id
-        )
+        current_app.logger.exception("Coin backup sync failed for user id %s", user_id)
         return False
 
 
