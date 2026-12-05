@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 from sqlalchemy import inspect, text
 load_dotenv("/var/www/remo/.env", override=False)
-from flask import Flask, render_template
+from flask import Flask, render_template, send_from_directory
 from .config import Config
 from .extensions import db, login_manager, csrf, limiter, oauth
 
@@ -72,6 +72,15 @@ def create_app():
     app.register_blueprint(coin_backup_bp)
     csrf.exempt(worker_bp)
     app.register_blueprint(worker_bp,url_prefix="/api/worker")
+    @app.get("/sw.js")
+    def monetag_service_worker():
+        return send_from_directory(
+            os.path.join(app.root_path, "static"),
+            "sw.js",
+            mimetype="application/javascript",
+            max_age=0,
+        )
+
     @app.context_processor
     def inject_globals(): return {"utcnow":utcnow, "google_oauth_enabled": app.config["GOOGLE_OAUTH_ENABLED"]}
     @app.errorhandler(413)
