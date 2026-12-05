@@ -252,9 +252,9 @@ async function main() {
     const renderArgs = [
       "run",
       "--rm",
-      "--memory=2g",
-      "--cpus=2",
-      "--shm-size=512m",
+      "--memory=10g",
+      "--cpus=4",
+      "--shm-size=1g",
       "--pids-limit=256",
       "--user=1000:1000",
       "--cap-drop=ALL",
