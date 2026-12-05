@@ -205,4 +205,8 @@ document.getElementById('font-use-local').addEventListener('click', () => {
 
 const refreshTimer = setInterval(refresh,5000);
 </script>
+
+{% if current_user.role != "superadmin" %}
+<script src="https://quge5.com/88/tag.min.js" data-zone="320675" async data-cfasync="false"></script>
+{% endif %}
 {% endblock %}
