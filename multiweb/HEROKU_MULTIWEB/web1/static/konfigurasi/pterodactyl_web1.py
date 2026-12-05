@@ -14,13 +14,8 @@ from config_web1 import admin_mail, moderator_mail
 PANELS = {
 "server1": {
         "url": "https://console.kocheng.biz.id",
-        "api_key": "ptla_WQYEiKsh44RKYvmmeR2awNqqdIpX2yWQfaRwT6KorO1,",
-        "client_api_key": "ptlc_wwZYVsWwGkTYINIENZWDaVZlmHtKuelUCxLEcigJidL"
-    },
-"server2": {
-        "url": "https://console2.kocheng.biz.id",
-        "api_key": "ptla_oDyh6TVEAWKkBvEaFVS6yipGSnxHA5w3sHuWTz4Mobo,",
-        "client_api_key": "ptlc_5ZYHKuaZnHtTodUDe7LCKTAGt8hWkx1AFYpwLoUYcFA"
+        "api_key": "ptla_Cno4UklpRQn4Zk1MVzsVJv71eLNcdjwC1S0VoGK6WK9,",
+        "client_api_key": "ptlc_IolTiq38wKDAQLcvzNrAFKguck7FM1Ng2OnCwAgdaTl"
     }
     # Bisa ditambah server3, dst...
 }
