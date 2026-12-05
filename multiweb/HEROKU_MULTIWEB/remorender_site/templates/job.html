@@ -6,6 +6,48 @@
 <div class="section-title"><h2>Progress</h2><strong id="progress">{{ job.progress }}%</strong></div>
 <div class="progress"><span id="bar" style="width:{{ job.progress }}%"></span></div>
 <p class="muted">Posisi antrean: {{ queue.position if queue else '—' }} · Worker aktif: {{ queue.active if queue else '—' }}/5</p>
+<div class="render-time-note" role="note" aria-label="Informasi durasi rendering">
+  <span class="render-time-note__icon" aria-hidden="true">ⓘ</span>
+  <div>
+    <strong>Waktu rendering bisa berbeda-beda</strong>
+    <p>Lama proses bergantung pada durasi dan kerumitan video. Animasi 3D dengan banyak aset atau efek kompleks biasanya membutuhkan waktu lebih lama, sedangkan video 2D dengan aset sederhana cenderung lebih cepat. Jika render masih berjalan, biarkan proses selesai.</p>
+  </div>
+</div>
+<style>
+.render-time-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 14px 0 16px;
+  padding: 12px 14px;
+  border: 1px solid rgba(127,145,170,.22);
+  border-left: 3px solid #7895b8;
+  border-radius: 10px;
+  background: rgba(127,145,170,.07);
+}
+.render-time-note__icon {
+  flex: 0 0 auto;
+  color: #7895b8;
+  font-size: 17px;
+  line-height: 1.35;
+}
+.render-time-note strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: .9rem;
+  font-weight: 650;
+}
+.render-time-note p {
+  margin: 0;
+  color: var(--muted, #8b95a5);
+  font-size: .84rem;
+  line-height: 1.55;
+}
+@media (max-width: 600px) {
+  .render-time-note { gap: 8px; padding: 10px 11px; margin: 12px 0 14px; }
+  .render-time-note p { font-size: .82rem; }
+}
+</style>
 <div id="logs" class="logs">{% for l in job.logs %}<p><time>{{ l.at.strftime('%H:%M:%S') }}</time> {{ l.message }}</p>{% endfor %}</div>
 {% if job.video_url and not job.video_expired %}
 <div class="video-result" id="video-result">
